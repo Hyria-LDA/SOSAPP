@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIAL_PHOTO } from "./material-placeholder";
+import { getMaterialPlaceholder } from "./material-placeholder";
 import { supabase } from "@/integrations/supabase/client";
 
 // fotos_materiais.url historically stored 10-year signed URLs (security risk).
@@ -94,10 +94,19 @@ async function signListingFallback(value: string): Promise<string | null> {
   return resignMateriaisPath(path);
 }
 
-/** Attach a `foto` field (signed short-lived URL) to each row from its fotos_materiais. */
-export async function attachFirstFoto<T extends { fotos_materiais?: any }>(
+/** Prefer real photos; catalog artwork is display-only, never a fotos_materiais row. */
+export async function attachFirstFoto<T extends {
+  fotos_materiais?: any;
+  padrao_id?: string | null;
+  padrao?: string | null;
+}>(
   rows: T[] | null | undefined,
-): Promise<(T & { foto: string | null })[]> {
+): Promise<(T & {
+  foto: string | null;
+  fotoAlt: string;
+  fotoIlustrativa: boolean;
+  fotoOrigem: "anunciante" | "pattern" | "generic";
+})[]> {
   const list = rows ?? [];
   const sources = list.map((r) => firstFotoSource(r.fotos_materiais));
   const thumbnails = sources.filter((source) => source?.isThumbnail).map((source) => source!.value);
@@ -117,7 +126,23 @@ export async function attachFirstFoto<T extends { fotos_materiais?: any }>(
 
   return list.map((r) => {
     const source = firstFotoSource(r.fotos_materiais);
-    return { ...r, foto: source ? (map[source.value] ?? null) : DEFAULT_MATERIAL_PHOTO };
+    if (source) {
+      return {
+        ...r,
+        foto: map[source.value] ?? null,
+        fotoAlt: r.padrao || "Foto da sobra",
+        fotoIlustrativa: false,
+        fotoOrigem: "anunciante" as const,
+      };
+    }
+    const placeholder = getMaterialPlaceholder(r.padrao_id);
+    return {
+      ...r,
+      foto: placeholder.url,
+      fotoAlt: placeholder.alt,
+      fotoIlustrativa: true,
+      fotoOrigem: placeholder.source,
+    };
   });
 }
 

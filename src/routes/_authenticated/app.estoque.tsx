@@ -1,9 +1,8 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { EditMaterialPriceDialog } from "@/components/edit-material-price-dialog";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
@@ -15,27 +14,48 @@ import {
   CheckCircle2,
   Trash2,
   Pencil,
+  Pause,
+  Play,
+  Search,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDimensions } from "@/lib/material-dimensions";
 import { formatBRL } from "@/lib/whatsapp";
+import { normalizeStockSearch, stockSearchPattern } from "@/lib/stock-search";
 
 export const Route = createFileRoute("/_authenticated/app/estoque")({
   validateSearch: (s) =>
     z.object({
-      tab: z.enum(["ativo", "vendido", "expirado"]).optional(),
+      tab: z.enum(["ativo", "pausado", "vendido", "expirado"]).optional(),
+      q: z.string().max(200).optional().catch(undefined),
       ordem: z.enum(["alfabetica", "antigos", "recentes"]).optional().catch(undefined),
     }).parse(s),
   component: Estoque,
 });
 
-type Tab = "ativo" | "vendido" | "expirado";
+type Tab = "ativo" | "pausado" | "vendido" | "expirado";
+type StockMutation = {
+  id: string;
+  action: "vender" | "excluir" | "renovar" | "pausar" | "reativar";
+  valor?: number;
+};
 
 function Estoque() {
   const sp = Route.useSearch();
   const navigate = useNavigate({ from: "/app/estoque" });
   const tab: Tab = sp.tab ?? "ativo";
   const order = sp.ordem ?? "recentes";
+  const searchInput = sp.q ?? "";
+  const normalizedSearch = normalizeStockSearch(searchInput);
+  const [debouncedSearch, setDebouncedSearch] = useState(normalizedSearch);
+  const mutationLocked = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(normalizedSearch), 300);
+    return () => window.clearTimeout(timer);
+  }, [normalizedSearch]);
+
+  const isSearchDebouncing = normalizedSearch !== debouncedSearch;
   const updateView = (patch: Partial<typeof sp>) => {
     setOpen(null);
     void navigate({ search: previous => ({ ...previous, ...patch }), replace: true, resetScroll: false });
@@ -46,40 +66,44 @@ function Estoque() {
   const [sellValue, setSellValue] = useState("");
   const [editPrice, setEditPrice] = useState<{id:string;title:string;price:number}|null>(null);
 
-  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
-  const { data } = useQuery({
-    queryKey: ["meu-estoque", tab],
+  const { data, isPending, isFetching, isError, refetch } = useQuery({
+    queryKey: ["meu-estoque", tab, debouncedSearch],
+    enabled: !isSearchDebouncing,
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      const { data: emp } = await supabase
+      const { data: u, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!u.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      const { data: emp, error: companyError } = await supabase
         .from("empresas")
         .select("id")
-        .eq("owner_id", u.user!.id)
-        .single();
+        .eq("owner_id", u.user.id)
+        .maybeSingle();
+      if (companyError) throw companyError;
       if (!emp) return [];
-      // Fetch ativo + vendido. "Expirado" derives from ativo > 30 dias.
-      const statusFilter = tab === "vendido" ? "vendido" : "ativo";
-      const { data, error } = await supabase
+      let query = supabase
         .from("materiais")
         .select(
-          "id, padrao, fabricante, espessura_mm, comprimento_cm, largura_cm, preco, preco_anterior, area_m2, status, views, contatos, valor_vendido, created_at, fotos_materiais(url, thumbnail_url, ordem)",
+          "id, padrao_id, padrao, fabricante, espessura_mm, comprimento_cm, largura_cm, preco, preco_anterior, area_m2, status, views, contatos, valor_vendido, created_at, fotos_materiais(url, thumbnail_url, ordem)",
         )
-        .eq("empresa_id", emp.id)
-        .eq("status", statusFilter)
-        .order("created_at", { ascending: false });
+        .eq("empresa_id", emp.id);
+      if (tab === "vendido" || tab === "pausado") {
+        query = query.eq("status", tab);
+      } else if (tab === "expirado") {
+        query = query.in("status", ["ativo", "expirado"]).filter("material_is_current", "eq", false);
+      } else {
+        query = query.eq("status", "ativo").filter("material_is_current", "eq", true);
+      }
+      if (debouncedSearch) {
+        query = query.filter("stock_search_text", "imatch", stockSearchPattern(debouncedSearch));
+      }
+      const { data, error } = await query.order("created_at", { ascending: false });
       if (error) throw error;
-      const now = Date.now();
-      const filtered = (data ?? []).filter((m: any) => {
-        if (tab === "vendido") return true;
-        const idade = now - new Date(m.created_at).getTime();
-        const expirado = idade >= THIRTY_DAYS_MS;
-        return tab === "expirado" ? expirado : !expirado;
-      });
       const { attachFirstFoto } = await import("@/lib/material-photos");
-      return await attachFirstFoto(filtered as any[]);
+      return await attachFirstFoto((data ?? []) as any[]);
     },
   });
+
+  const isSearching = isSearchDebouncing || isPending;
 
   const orderedMaterials = useMemo(() => {
     return [...(data ?? [])].sort((a, b) => {
@@ -95,45 +119,71 @@ function Estoque() {
   }, [data, order]);
 
   const mut = useMutation({
-    mutationFn: async ({
-      id,
-      action,
-      valor,
-    }: {
-      id: string;
-      action: "vender" | "excluir" | "renovar";
-      valor?: number;
-    }) => {
+    mutationFn: async ({ id, action, valor }: StockMutation) => {
+      if (action === "pausar" || action === "reativar") {
+        const { data, error } = await supabase.rpc("set_my_material_paused", {
+          _material_id: id,
+          _paused: action === "pausar",
+        });
+        if (error) throw error;
+        const result = data as { ok?: boolean; renewed?: boolean; error?: string } | null;
+        if (!result?.ok) {
+          throw new Error(result?.error || "Não foi possível atualizar o anúncio");
+        }
+        return { renewed: result.renewed === true };
+      }
       if (action === "excluir") {
         const { data, error } = await supabase.functions.invoke("delete-material", {
           body: { material_id: id },
         });
         if (error) throw error;
         if (!data?.ok) throw new Error(data?.error || "Não foi possível excluir o anúncio");
-        return { data, error: null };
+        return { renewed: false };
       }
       if (action === "vender") {
-        const { data, error } = await supabase
+        const { error } = await supabase
           .from("materiais")
           .update({ status: "vendido", valor_vendido: valor ?? null })
           .eq("id", id);
         if (error) throw error;
-        return { data, error: null };
+        return { renewed: false };
       }
-      const { data, error } = await supabase.rpc("renew_material", { _material_id: id });
+      const { error } = await supabase.rpc("renew_material", { _material_id: id });
       if (error) throw error;
-      return { data, error: null };
+      return { renewed: false };
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["meu-estoque"] });
-      qc.invalidateQueries({ queryKey: ["perfil"] });
-      toast.success("Atualizado");
+    onSuccess: async (result, { action }) => {
+      const messages = {
+        pausar: "Anúncio pausado e guardado no seu estoque.",
+        reativar: result.renewed
+          ? "Anúncio reativado e renovado por 30 dias."
+          : "Anúncio reativado.",
+        vender: "Anúncio marcado como vendido.",
+        excluir: "Anúncio excluído.",
+        renovar: "Anúncio renovado.",
+      };
+      toast.success(messages[action]);
       setOpen(null);
       setSellModal(null);
       setSellValue("");
+      await Promise.all(
+        [
+          "meu-estoque", "buscar", "material", "empresa-materiais", "empresa-publica",
+          "sobras-perto-regiao", "perfil", "plan-status", "admin-company-material-counts",
+          "admin-empresas-full", "admin-empresa", "admin-dash", "admin-recent-materials",
+          "admin-recent-companies",
+        ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+      );
     },
-    onError: (e: any) => toast.error(e?.message || "Erro"),
+    onError: (e: any) => toast.error(e?.message || "Não foi possível atualizar o anúncio."),
+    onSettled: () => { mutationLocked.current = false; },
   });
+
+  const runMutation = (variables: StockMutation) => {
+    if (mutationLocked.current) return;
+    mutationLocked.current = true;
+    mut.mutate(variables);
+  };
 
   const openSellModal = (id: string, preco: number) => {
     setSellModal({ id, preco });
@@ -147,7 +197,7 @@ function Estoque() {
       toast.error("Informe um valor válido");
       return;
     }
-    mut.mutate({ id: sellModal.id, action: "vender", valor: v });
+    runMutation({ id: sellModal.id, action: "vender", valor: v });
   };
 
   return (
@@ -159,17 +209,41 @@ function Estoque() {
         <h1 className="text-xl font-black">Meu estoque</h1>
       </header>
 
-      <div className="mt-5 flex gap-2 rounded-2xl bg-secondary p-1">
-        {(["ativo", "vendido", "expirado"] as Tab[]).map((t) => (
+      <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1 sm:grid-cols-4">
+        {(["ativo", "pausado", "vendido", "expirado"] as Tab[]).map((t) => (
           <button
             key={t}
+            type="button"
+            aria-pressed={tab === t}
             onClick={() => updateView({ tab: t })}
             className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold capitalize transition ${tab === t ? "bg-card shadow-card text-foreground" : "text-muted-foreground"}`}
           >
-            {t === "ativo" ? "Ativos" : t === "vendido" ? "Vendidos" : "Expirados"}
+            {t === "ativo" ? "Ativos" : t === "pausado" ? "Pausados" : t === "vendido" ? "Vendidos" : "Expirados"}
           </button>
         ))}
       </div>
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        Com assinatura válida, seus anúncios não expiram. No plano grátis, a validade é de 30 dias.
+      </p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Pausados ficam guardados no seu estoque e não aparecem para outros clientes.
+      </p>
+
+      <label className="mt-4 block text-sm font-semibold">
+        Buscar no estoque
+        <span className="relative mt-2 block">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-4 h-4 w-4 text-muted-foreground" />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => updateView({ q: event.target.value || undefined })}
+            placeholder="Nome do padrão ou fabricante"
+            maxLength={200}
+            className="h-12 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-sm text-foreground outline-none focus:border-primary"
+          />
+        </span>
+      </label>
 
       <label className="mt-4 block text-sm font-semibold">
         Ordenar anúncios
@@ -184,13 +258,31 @@ function Estoque() {
         </select>
       </label>
 
-      <div className="mt-4 space-y-2 pb-10">
-        {(data ?? []).length === 0 && (
-          <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-            Nenhum anúncio aqui.
+      <div className="mt-4 space-y-2 pb-10" aria-busy={isSearching || isFetching}>
+        {!isSearching && isFetching && (
+          <p role="status" className="text-center text-xs text-muted-foreground">
+            Atualizando anúncios…
+          </p>
+        )}
+        {isSearching && (
+          <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+            Buscando anúncios…
+          </p>
+        )}
+        {!isSearching && !isFetching && isError && (
+          <div role="alert" className="rounded-2xl border border-border bg-card p-6 text-center text-sm">
+            <p>Não foi possível carregar seu estoque.</p>
+            <button type="button" onClick={() => void refetch()} className="mt-3 font-semibold text-primary">
+              Tentar novamente
+            </button>
           </div>
         )}
-        {orderedMaterials.map((m: any) => {
+        {!isSearching && !isFetching && !isError && orderedMaterials.length === 0 && (
+          <div role="status" className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            {debouncedSearch ? "Nenhum anúncio encontrado nesta aba." : "Nenhum anúncio aqui."}
+          </div>
+        )}
+        {!isSearching && !isError && orderedMaterials.map((m: any) => {
           const foto = m.foto;
           return (
             <div
@@ -208,7 +300,7 @@ function Estoque() {
                       <img
                         src={foto}
                         className="h-full w-full object-cover"
-                        alt={foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
+                        alt={m.fotoAlt || m.padrao}
                         loading="lazy"
                         decoding="async"
                       />
@@ -218,6 +310,9 @@ function Estoque() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate font-bold">{m.padrao}</div>
+                        {m.fotoOrigem === "pattern" && (
+                          <p className="text-[10px] text-muted-foreground">Imagem ilustrativa do padrão</p>
+                        )}
                         <div className="truncate text-xs text-muted-foreground">
                           {m.fabricante} · {Number(m.espessura_mm)}mm
                         </div>
@@ -247,17 +342,38 @@ function Estoque() {
                 <button
                   type="button"
                   aria-label={`Abrir opções de ${m.padrao}`}
+                  disabled={mut.isPending}
                   onClick={() => setOpen(open === m.id ? null : m.id)}
                   className="flex w-11 shrink-0 items-center justify-center self-stretch"
                 >
                   <MoreVertical className="h-5 w-5 text-muted-foreground" />
                 </button>
               </div>
-              {tab !== "vendido" && <button type="button" onClick={()=>{setOpen(null);setEditPrice({id:m.id,title:m.padrao,price:Number(m.preco)});}} className="flex w-full items-center justify-center gap-2 border-t border-border py-3 text-sm font-semibold text-primary"><Pencil className="h-4 w-4"/> Alterar preço</button>}
+              {tab !== "vendido" && (
+                <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+                  <button
+                    type="button"
+                    disabled={mut.isPending}
+                    onClick={() => { setOpen(null); setEditPrice({ id: m.id, title: m.padrao, price: Number(m.preco) }); }}
+                    className="flex items-center justify-center gap-2 px-2 py-3 text-sm font-semibold text-primary disabled:opacity-60"
+                  >
+                    <Pencil className="h-4 w-4 shrink-0" /> Alterar preço
+                  </button>
+                  <button
+                    type="button"
+                    disabled={mut.isPending}
+                    onClick={() => runMutation({ id: m.id, action: tab === "pausado" ? "reativar" : "pausar" })}
+                    className="flex items-center justify-center gap-2 px-2 py-3 text-sm font-semibold text-primary disabled:opacity-60"
+                  >
+                    {tab === "pausado" ? <Play className="h-4 w-4 shrink-0" /> : <Pause className="h-4 w-4 shrink-0" />}
+                    {tab === "pausado" ? "Reativar anúncio" : "Pausar anúncio"}
+                  </button>
+                </div>
+              )}
               {tab === "expirado" && (
                 <button
                   type="button"
-                  onClick={() => mut.mutate({ id: m.id, action: "renovar" })}
+                  onClick={() => runMutation({ id: m.id, action: "renovar" })}
                   disabled={mut.isPending}
                   className="flex w-full items-center justify-center gap-2 border-t border-border bg-primary/10 py-3 text-xs font-black text-primary disabled:opacity-60"
                 >
@@ -265,19 +381,21 @@ function Estoque() {
                 </button>
               )}
               {open === m.id && (
-                <div className="grid grid-cols-3 border-t border-border">
+                <div className={`grid border-t border-border ${tab === "vendido" ? "grid-cols-1" : "grid-cols-2"}`}>
                   {tab !== "vendido" && (
                     <Action
                       icon={CheckCircle2}
                       label="Vendido"
+                      disabled={mut.isPending}
                       onClick={() => openSellModal(m.id, Number(m.preco))}
                     />
                   )}
                   <Action
                     icon={Trash2}
                     label="Excluir"
+                    disabled={mut.isPending}
                     onClick={() =>
-                      confirm("Excluir anúncio?") && mut.mutate({ id: m.id, action: "excluir" })
+                      confirm("Excluir anúncio?") && runMutation({ id: m.id, action: "excluir" })
                     }
                     danger
                   />
@@ -292,7 +410,7 @@ function Estoque() {
       {sellModal && (
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-5"
-          onClick={() => setSellModal(null)}
+          onClick={() => { if (!mut.isPending) setSellModal(null); }}
         >
           <div
             className="w-full max-w-sm rounded-3xl bg-card p-6 shadow-pop"
@@ -315,6 +433,7 @@ function Estoque() {
             <div className="mt-5 flex gap-2">
               <button
                 onClick={() => setSellModal(null)}
+                disabled={mut.isPending}
                 className="h-11 flex-1 rounded-xl bg-secondary text-sm font-semibold"
               >
                 Cancelar
@@ -339,16 +458,20 @@ function Action({
   label,
   onClick,
   danger,
+  disabled,
 }: {
   icon: any;
   label: string;
   onClick: () => void;
   danger?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex flex-col items-center gap-1 py-3 text-[11px] font-medium transition active:bg-secondary ${danger ? "text-destructive" : "text-foreground"}`}
+      disabled={disabled}
+      className={`flex flex-col items-center gap-1 py-3 text-[11px] font-medium transition active:bg-secondary disabled:opacity-60 ${danger ? "text-destructive" : "text-foreground"}`}
     >
       <Icon className="h-4 w-4" />
       {label}

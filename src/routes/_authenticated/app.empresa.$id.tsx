@@ -1,4 +1,3 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -33,10 +32,11 @@ function EmpresaPublica() {
       const { data, error } = await supabase
         .from("materiais")
         .select(
-          "id, padrao, fabricante, espessura_mm, preco, preco_anterior, area_m2, created_at, fotos_materiais(url, thumbnail_url, ordem)",
+          "id, padrao_id, padrao, fabricante, espessura_mm, preco, preco_anterior, area_m2, created_at, fotos_materiais(url, thumbnail_url, ordem)",
         )
         .eq("empresa_id", id)
         .eq("status", "ativo")
+        .filter("material_is_current", "eq", true)
         .order("created_at", { ascending: false });
       if (error) throw error;
       const { attachFirstFoto } = await import("@/lib/material-photos");
@@ -178,7 +178,7 @@ function EmpresaPublica() {
                   <img
                     src={m.foto}
                     className="h-full w-full object-cover"
-                    alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
+                    alt={m.fotoAlt || m.padrao}
                     loading="lazy"
                     decoding="async"
                   />
@@ -186,6 +186,9 @@ function EmpresaPublica() {
               </div>
               <div className="min-w-0 flex-1 py-2 pr-3">
                 <div className="truncate font-bold">{m.padrao}</div>
+                {m.fotoOrigem === "pattern" && (
+                  <p className="text-[10px] text-muted-foreground">Imagem ilustrativa do padrão</p>
+                )}
                 <div className="truncate text-xs text-muted-foreground">
                   {m.fabricante ?? "—"} · {Number(m.espessura_mm)}mm
                 </div>

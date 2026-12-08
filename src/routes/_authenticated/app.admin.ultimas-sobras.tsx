@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
+import { MaterialPlaceholderImage } from "@/components/material-placeholder-image";
 import { RejectMaterialDialog } from "@/components/reject-material-dialog";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -24,6 +24,7 @@ type Material = {
   id: string;
   empresa_id: string;
   padrao: string;
+  padrao_id?: string | null;
   fabricante: string | null;
   observacoes: string | null;
   comprimento_cm: number;
@@ -188,7 +189,7 @@ function RecentMaterials() {
       let query = supabase
         .from("materiais")
         .select(
-          "id,empresa_id,padrao,fabricante,observacoes,comprimento_cm,largura_cm,espessura_mm,created_at,status,empresas!inner(id,nome_empresa,cidade,estado),fotos_materiais(id,url,thumbnail_url,ordem,ai_status)",
+          "id,empresa_id,padrao_id,padrao,fabricante,observacoes,comprimento_cm,largura_cm,espessura_mm,created_at,status,empresas!inner(id,nome_empresa,cidade,estado),fotos_materiais(id,url,thumbnail_url,ordem,ai_status)",
         )
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
@@ -448,7 +449,7 @@ function RecentMaterials() {
                   row.status === "deleted_admin" ? (
                     <div className="rounded-xl bg-secondary p-8 text-center text-sm">Fotos removidas na exclusão</div>
                   ) : (
-                    <img src={DEFAULT_MATERIAL_PHOTO} alt={DEFAULT_MATERIAL_PHOTO_ALT} loading="lazy" decoding="async" className="aspect-square w-full rounded-xl object-contain" />
+                    <MaterialPlaceholderImage padraoId={row.padrao_id} className="aspect-square w-full rounded-xl" />
                   )
                 )}
                 <Link

@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
+import { MaterialPlaceholderImage } from "@/components/material-placeholder-image";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate, useRouter, useCanGoBack } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -64,7 +64,7 @@ function Detalhe() {
     };
   }, [api]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["material", id],
     queryFn: async () => {
       const { data: material, error } = await supabase
@@ -95,10 +95,53 @@ function Detalhe() {
     });
   }, [data, id, isAuthed]);
 
-  if (isLoading || !data) {
+  const goBack = () => {
+    if (canGoBack) { router.history.back(); return; }
+    void navigate({
+      to: "/app/buscar",
+      search: {
+        q: "",
+        fabricante_id: "",
+        padrao_id: "",
+        espessuras: "",
+        cidade: "",
+        estado: "",
+        raio: 50,
+        area_min: 0,
+        area_max: 0,
+        preco_min: 0,
+        preco_max: 0,
+        qtd_min: 0,
+        grain: "",
+        ordem: "",
+        comp_min: 0,
+        larg_min: 0,
+        aceitar_giro: 0,
+      },
+    });
+  };
+
+  if (isLoading) {
     return (
       <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
         Carregando…
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="mx-auto flex min-h-[65vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <h1 className="text-xl font-bold">{isError ? "Não foi possível carregar o anúncio" : "Anúncio indisponível"}</h1>
+        <p className="text-sm text-muted-foreground">
+          {isError ? "Tente novamente em alguns instantes." : "Esta peça não está disponível para consulta no momento."}
+        </p>
+        <div className="flex gap-3">
+          <button type="button" onClick={goBack} className="inline-flex items-center gap-2 rounded-xl bg-secondary px-5 py-3 font-semibold">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Voltar
+          </button>
+          {isError && <button type="button" onClick={() => void refetch()} className="rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">Tentar novamente</button>}
+        </div>
       </div>
     );
   }
@@ -177,7 +220,7 @@ Obrigado!`;
                 {data.hasUploadedPhotos ? (
                   <div className="grid h-full place-items-center text-sm text-muted-foreground">Não foi possível carregar as fotos.</div>
                 ) : (
-                  <img src={DEFAULT_MATERIAL_PHOTO} alt={DEFAULT_MATERIAL_PHOTO_ALT} decoding="async" className="h-full w-full object-contain" />
+                  <MaterialPlaceholderImage padraoId={data.padrao_id} loading="eager" className="h-full w-full" />
                 )}
               </CarouselItem>
             )}
@@ -186,31 +229,7 @@ Obrigado!`;
         <button
           type="button"
           aria-label="Voltar"
-          onClick={() => {
-            if (canGoBack) { router.history.back(); return; }
-            void navigate({
-              to: "/app/buscar",
-              search: {
-                q: "",
-                fabricante_id: "",
-                padrao_id: "",
-                espessuras: "",
-                cidade: "",
-                estado: "",
-                raio: 50,
-                area_min: 0,
-                area_max: 0,
-                preco_min: 0,
-                preco_max: 0,
-                qtd_min: 0,
-                grain: "",
-                ordem: "",
-                comp_min: 0,
-                larg_min: 0,
-                aceitar_giro: 0,
-              },
-            });
-          }}
+          onClick={goBack}
           style={{ top: "calc(env(safe-area-inset-top, 0px) + 0.75rem)" }}
           className="absolute left-4 z-20 grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-background/95 text-foreground shadow-lg backdrop-blur"
         >

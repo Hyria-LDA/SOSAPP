@@ -1,4 +1,3 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { HomeActionWaves } from "@/components/home-action-waves";
 import { animateHomeAction } from "@/lib/home-action-feedback";
@@ -173,7 +172,7 @@ function Home() {
           .select("material_id, url, thumbnail_url, ordem")
           .in("material_id", ids)
           .order("ordem", { ascending: true }),
-        supabase.from("materiais").select("id, comprimento_cm, largura_cm, preco_anterior").in("id", ids),
+        supabase.from("materiais").select("id, padrao_id, comprimento_cm, largura_cm, preco_anterior").in("id", ids),
       ]);
       const byMat = new Map<string, any[]>();
       (fotos ?? []).forEach((f: any) => {
@@ -380,7 +379,7 @@ function Home() {
                 {m.foto ? (
                   <img
                     src={m.foto}
-                    alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
+                    alt={m.fotoAlt || m.padrao}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-cover"
@@ -393,6 +392,9 @@ function Home() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{m.padrao}</div>
+                {m.fotoOrigem === "pattern" && (
+                  <p className="text-[10px] text-muted-foreground">Imagem ilustrativa do padrão</p>
+                )}
                 <div className="mt-0.5 truncate text-xs text-muted-foreground">
                   {m.fabricante ?? "—"} · {m.cidade ?? ""}/{m.estado ?? ""}
                   {typeof m.distancia_km === "number" && <> · {m.distancia_km.toFixed(1)} km</>}

@@ -1243,6 +1243,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      set_my_material_paused: {
+        Args: { _material_id: string; _paused: boolean }
+        Returns: Json
+      }
       update_my_material_price: {
         Args: { _material: string; _price: number; _expected_price: number }
         Returns: string

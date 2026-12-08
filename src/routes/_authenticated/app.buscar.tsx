@@ -1,4 +1,3 @@
-import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { sortMaterialResults } from "@/lib/material-search-order";
 import { trackBehavior } from "@/lib/behavior-analytics";
@@ -188,7 +187,7 @@ function Buscar() {
           "id, padrao, fabricante, fabricante_id, padrao_id, espessura_mm, comprimento_cm, largura_cm, preco, preco_anterior, area_m2, valor_m2, cidade, estado, latitude, longitude, created_at, grain_direction, quantidade, fotos_materiais(url, thumbnail_url, ordem)",
         )
         .eq("status", "ativo")
-        .gt("created_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+        .filter("material_is_current", "eq", true);
       if (params.padrao_id) query = query.eq("padrao_id", params.padrao_id);
       if (params.fabricante_id) query = query.eq("fabricante_id", params.fabricante_id);
       if (espessurasSel.length) query = query.in("espessura_mm", espessurasSel);
@@ -717,7 +716,7 @@ function Buscar() {
                   {m.foto ? (
                     <img
                       src={m.foto}
-                      alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
+                      alt={m.fotoAlt || m.padrao}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover"
@@ -734,6 +733,9 @@ function Buscar() {
                       <div className="truncate font-bold">
                         <span className="truncate">{m.padrao}</span>
                       </div>
+                      {m.fotoOrigem === "pattern" && (
+                        <p className="text-[10px] text-muted-foreground">Imagem ilustrativa do padrão</p>
+                      )}
                       <div className="truncate text-xs text-muted-foreground">
                         {m.fabricante ?? "—"} · {Number(m.espessura_mm)}mm
                       </div>
