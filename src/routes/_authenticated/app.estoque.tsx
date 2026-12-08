@@ -26,14 +26,23 @@ import { normalizeStockSearch, stockSearchPattern } from "@/lib/stock-search";
 export const Route = createFileRoute("/_authenticated/app/estoque")({
   validateSearch: (s) =>
     z.object({
-      tab: z.enum(["ativo", "pausado", "vendido", "expirado"]).optional(),
+      tab: z.enum(["todos", "ativo", "pausado", "expirado", "vendido"]).optional(),
       q: z.string().max(200).optional().catch(undefined),
       ordem: z.enum(["alfabetica", "antigos", "recentes"]).optional().catch(undefined),
     }).parse(s),
   component: Estoque,
 });
 
-type Tab = "ativo" | "pausado" | "vendido" | "expirado";
+type Tab = "todos" | "ativo" | "pausado" | "expirado" | "vendido";
+const stockStatusLabels: Record<string, string> = {
+  ativo: "Ativo",
+  pausado: "Pausado",
+  expirado: "Expirado",
+  vendido: "Vendido",
+  em_revisao: "Em revisão",
+  suspenso: "Suspenso",
+  arquivado: "Arquivado",
+};
 type StockMutation = {
   id: string;
   action: "vender" | "excluir" | "renovar" | "pausar" | "reativar";
@@ -43,7 +52,7 @@ type StockMutation = {
 function Estoque() {
   const sp = Route.useSearch();
   const navigate = useNavigate({ from: "/app/estoque" });
-  const tab: Tab = sp.tab ?? "ativo";
+  const tab: Tab = sp.tab ?? "todos";
   const order = sp.ordem ?? "recentes";
   const searchInput = sp.q ?? "";
   const normalizedSearch = normalizeStockSearch(searchInput);
@@ -83,14 +92,14 @@ function Estoque() {
       let query = supabase
         .from("materiais")
         .select(
-          "id, padrao_id, padrao, fabricante, espessura_mm, comprimento_cm, largura_cm, preco, preco_anterior, area_m2, status, views, contatos, valor_vendido, created_at, fotos_materiais(url, thumbnail_url, ordem)",
+          "id, padrao_id, padrao, fabricante, espessura_mm, comprimento_cm, largura_cm, preco, preco_anterior, area_m2, status, material_is_current, views, contatos, valor_vendido, created_at, fotos_materiais(url, thumbnail_url, ordem)",
         )
         .eq("empresa_id", emp.id);
       if (tab === "vendido" || tab === "pausado") {
         query = query.eq("status", tab);
       } else if (tab === "expirado") {
         query = query.in("status", ["ativo", "expirado"]).filter("material_is_current", "eq", false);
-      } else {
+      } else if (tab === "ativo") {
         query = query.eq("status", "ativo").filter("material_is_current", "eq", true);
       }
       if (debouncedSearch) {
@@ -209,16 +218,16 @@ function Estoque() {
         <h1 className="text-xl font-black">Meu estoque</h1>
       </header>
 
-      <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1 sm:grid-cols-4">
-        {(["ativo", "pausado", "vendido", "expirado"] as Tab[]).map((t) => (
+      <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-secondary p-1 sm:grid-cols-5">
+        {(["todos", "ativo", "pausado", "expirado", "vendido"] as Tab[]).map((t) => (
           <button
             key={t}
             type="button"
             aria-pressed={tab === t}
             onClick={() => updateView({ tab: t })}
-            className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold capitalize transition ${tab === t ? "bg-card shadow-card text-foreground" : "text-muted-foreground"}`}
+            className={`${t === "todos" ? "col-span-2 sm:col-span-1" : ""} rounded-xl px-3 py-2 text-sm font-semibold capitalize transition ${tab === t ? "bg-card shadow-card text-foreground" : "text-muted-foreground"}`}
           >
-            {t === "ativo" ? "Ativos" : t === "pausado" ? "Pausados" : t === "vendido" ? "Vendidos" : "Expirados"}
+            {t === "todos" ? "Todos" : t === "ativo" ? "Ativos" : t === "pausado" ? "Pausados" : t === "vendido" ? "Vendidos" : "Expirados"}
           </button>
         ))}
       </div>
@@ -284,6 +293,10 @@ function Estoque() {
         )}
         {!isSearching && !isError && orderedMaterials.map((m: any) => {
           const foto = m.foto;
+          const materialStatus = m.status === "ativo" && m.material_is_current === false
+            ? "expirado"
+            : m.status;
+          const canManage = ["ativo", "pausado", "expirado"].includes(materialStatus);
           return (
             <div
               key={m.id}
@@ -327,7 +340,10 @@ function Estoque() {
                         </div>
                       </div>
                     </div>
-                    <div className="mt-1 flex gap-3 text-[10px] text-muted-foreground">
+                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
+                      <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold text-foreground">
+                        {stockStatusLabels[materialStatus] ?? materialStatus}
+                      </span>
                       <span className="flex items-center gap-1">
                         <Eye className="h-3 w-3" />
                         {m.views ?? 0}
@@ -349,7 +365,7 @@ function Estoque() {
                   <MoreVertical className="h-5 w-5 text-muted-foreground" />
                 </button>
               </div>
-              {tab !== "vendido" && (
+              {canManage && (
                 <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
                   <button
                     type="button"
@@ -362,15 +378,15 @@ function Estoque() {
                   <button
                     type="button"
                     disabled={mut.isPending}
-                    onClick={() => runMutation({ id: m.id, action: tab === "pausado" ? "reativar" : "pausar" })}
+                    onClick={() => runMutation({ id: m.id, action: materialStatus === "pausado" ? "reativar" : "pausar" })}
                     className="flex items-center justify-center gap-2 px-2 py-3 text-sm font-semibold text-primary disabled:opacity-60"
                   >
-                    {tab === "pausado" ? <Play className="h-4 w-4 shrink-0" /> : <Pause className="h-4 w-4 shrink-0" />}
-                    {tab === "pausado" ? "Reativar anúncio" : "Pausar anúncio"}
+                    {materialStatus === "pausado" ? <Play className="h-4 w-4 shrink-0" /> : <Pause className="h-4 w-4 shrink-0" />}
+                    {materialStatus === "pausado" ? "Reativar anúncio" : "Pausar anúncio"}
                   </button>
                 </div>
               )}
-              {tab === "expirado" && (
+              {materialStatus === "expirado" && (
                 <button
                   type="button"
                   onClick={() => runMutation({ id: m.id, action: "renovar" })}
@@ -381,8 +397,8 @@ function Estoque() {
                 </button>
               )}
               {open === m.id && (
-                <div className={`grid border-t border-border ${tab === "vendido" ? "grid-cols-1" : "grid-cols-2"}`}>
-                  {tab !== "vendido" && (
+                <div className={`grid border-t border-border ${canManage ? "grid-cols-2" : "grid-cols-1"}`}>
+                  {canManage && (
                     <Action
                       icon={CheckCircle2}
                       label="Vendido"

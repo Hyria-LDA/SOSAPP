@@ -303,7 +303,7 @@ function Perfil() {
             value={estoqueLabel}
             label="Em estoque"
             to="/app/estoque"
-            search={{ tab: "ativo" }}
+            search={{ tab: "todos" }}
           />
           <Mini icon={Calendar} value={tempoLabel} label="No app" />
         </div>
