@@ -1,3 +1,4 @@
+import { PendingCompanyReviewInvites } from "@/components/company-reviews";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { HomeActionWaves } from "@/components/home-action-waves";
 import { animateHomeAction } from "@/lib/home-action-feedback";
@@ -315,6 +316,8 @@ function Home() {
           <Search className="h-4 w-4 shrink-0 text-white/70" />
         </Link>
       </div>
+
+      <PendingCompanyReviewInvites />
 
       <div className="mt-4">
         <div className="mb-2 flex items-center justify-between">

@@ -32,6 +32,7 @@ import { Route as AuthenticatedAppPedidosRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app.perfil'
 import { Route as AuthenticatedAppAdminIndexRouteImport } from './routes/_authenticated/app.admin.index'
 import { Route as AuthenticatedAppAdminAtualizacaoRouteImport } from './routes/_authenticated/app.admin.atualizacao'
+import { Route as AuthenticatedAppAdminAvaliacoesRouteImport } from './routes/_authenticated/app.admin.avaliacoes'
 import { Route as AuthenticatedAppAdminBannersRouteImport } from './routes/_authenticated/app.admin.banners'
 import { Route as AuthenticatedAppAdminComportamentoRouteImport } from './routes/_authenticated/app.admin.comportamento'
 import { Route as AuthenticatedAppAdminDenunciasRouteImport } from './routes/_authenticated/app.admin.denuncias'
@@ -166,6 +167,12 @@ const AuthenticatedAppAdminAtualizacaoRoute =
     path: '/atualizacao',
     getParentRoute: () => AuthenticatedAppAdminRoute,
   } as any)
+const AuthenticatedAppAdminAvaliacoesRoute =
+  AuthenticatedAppAdminAvaliacoesRouteImport.update({
+    id: '/avaliacoes',
+    path: '/avaliacoes',
+    getParentRoute: () => AuthenticatedAppAdminRoute,
+  } as any)
 const AuthenticatedAppAdminBannersRoute =
   AuthenticatedAppAdminBannersRouteImport.update({
     id: '/banners',
@@ -279,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/': typeof AuthenticatedAppIndexRoute
   '/app/admin/atualizacao': typeof AuthenticatedAppAdminAtualizacaoRoute
+  '/app/admin/avaliacoes': typeof AuthenticatedAppAdminAvaliacoesRoute
   '/app/admin/banners': typeof AuthenticatedAppAdminBannersRoute
   '/app/admin/comportamento': typeof AuthenticatedAppAdminComportamentoRoute
   '/app/admin/denuncias': typeof AuthenticatedAppAdminDenunciasRoute
@@ -316,6 +324,7 @@ export interface FileRoutesByTo {
   '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app': typeof AuthenticatedAppIndexRoute
   '/app/admin/atualizacao': typeof AuthenticatedAppAdminAtualizacaoRoute
+  '/app/admin/avaliacoes': typeof AuthenticatedAppAdminAvaliacoesRoute
   '/app/admin/banners': typeof AuthenticatedAppAdminBannersRoute
   '/app/admin/comportamento': typeof AuthenticatedAppAdminComportamentoRoute
   '/app/admin/denuncias': typeof AuthenticatedAppAdminDenunciasRoute
@@ -357,6 +366,7 @@ export interface FileRoutesById {
   '/_authenticated/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
   '/_authenticated/app/admin/atualizacao': typeof AuthenticatedAppAdminAtualizacaoRoute
+  '/_authenticated/app/admin/avaliacoes': typeof AuthenticatedAppAdminAvaliacoesRoute
   '/_authenticated/app/admin/banners': typeof AuthenticatedAppAdminBannersRoute
   '/_authenticated/app/admin/comportamento': typeof AuthenticatedAppAdminComportamentoRoute
   '/_authenticated/app/admin/denuncias': typeof AuthenticatedAppAdminDenunciasRoute
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/app/perfil'
     | '/app/'
     | '/app/admin/atualizacao'
+    | '/app/admin/avaliacoes'
     | '/app/admin/banners'
     | '/app/admin/comportamento'
     | '/app/admin/denuncias'
@@ -435,6 +446,7 @@ export interface FileRouteTypes {
     | '/app/perfil'
     | '/app'
     | '/app/admin/atualizacao'
+    | '/app/admin/avaliacoes'
     | '/app/admin/banners'
     | '/app/admin/comportamento'
     | '/app/admin/denuncias'
@@ -475,6 +487,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/perfil'
     | '/_authenticated/app/'
     | '/_authenticated/app/admin/atualizacao'
+    | '/_authenticated/app/admin/avaliacoes'
     | '/_authenticated/app/admin/banners'
     | '/_authenticated/app/admin/comportamento'
     | '/_authenticated/app/admin/denuncias'
@@ -668,6 +681,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppAdminAtualizacaoRouteImport
       parentRoute: typeof AuthenticatedAppAdminRoute
     }
+    '/_authenticated/app/admin/avaliacoes': {
+      id: '/_authenticated/app/admin/avaliacoes'
+      path: '/avaliacoes'
+      fullPath: '/app/admin/avaliacoes'
+      preLoaderRoute: typeof AuthenticatedAppAdminAvaliacoesRouteImport
+      parentRoute: typeof AuthenticatedAppAdminRoute
+    }
     '/_authenticated/app/admin/banners': {
       id: '/_authenticated/app/admin/banners'
       path: '/banners'
@@ -778,6 +798,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAppAdminRouteChildren {
   AuthenticatedAppAdminAtualizacaoRoute: typeof AuthenticatedAppAdminAtualizacaoRoute
+  AuthenticatedAppAdminAvaliacoesRoute: typeof AuthenticatedAppAdminAvaliacoesRoute
   AuthenticatedAppAdminBannersRoute: typeof AuthenticatedAppAdminBannersRoute
   AuthenticatedAppAdminComportamentoRoute: typeof AuthenticatedAppAdminComportamentoRoute
   AuthenticatedAppAdminDenunciasRoute: typeof AuthenticatedAppAdminDenunciasRoute
@@ -795,6 +816,7 @@ interface AuthenticatedAppAdminRouteChildren {
 
 const AuthenticatedAppAdminRouteChildren: AuthenticatedAppAdminRouteChildren = {
   AuthenticatedAppAdminAtualizacaoRoute: AuthenticatedAppAdminAtualizacaoRoute,
+  AuthenticatedAppAdminAvaliacoesRoute: AuthenticatedAppAdminAvaliacoesRoute,
   AuthenticatedAppAdminBannersRoute: AuthenticatedAppAdminBannersRoute,
   AuthenticatedAppAdminComportamentoRoute:
     AuthenticatedAppAdminComportamentoRoute,

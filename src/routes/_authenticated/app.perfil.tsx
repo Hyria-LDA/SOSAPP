@@ -309,6 +309,12 @@ function Perfil() {
         </div>
       </div>
 
+      {emp?.id && (
+        <Link to="/app/empresa/$id" params={{ id: emp.id }} hash="avaliacoes" className="mt-3 block rounded-2xl border border-border bg-card p-4 text-sm font-semibold text-primary">
+          Ver avaliações de atendimento recebidas
+        </Link>
+      )}
+
       {planStatus && (
         <div className="mt-3 rounded-2xl bg-card p-4 shadow-card">
           <div className="flex items-start justify-between gap-2">

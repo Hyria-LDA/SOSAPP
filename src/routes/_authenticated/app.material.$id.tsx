@@ -1,9 +1,10 @@
+import { CompanyReviews } from "@/components/company-reviews";
 import { MaterialPlaceholderImage } from "@/components/material-placeholder-image";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate, useRouter, useCanGoBack } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { ArrowLeft, MapPin, MessageCircle, Eye, Phone, Heart, Lock } from "lucide-react";
+import { ArrowLeft, MapPin, MessageCircle, Eye, Heart, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBRL, waLink } from "@/lib/whatsapp";
 import { formatDimensions } from "@/lib/material-dimensions";
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_authenticated/app/material/$id")({
 
 function Detalhe() {
   const { id } = Route.useParams();
+  const qc = useQueryClient();
   const { coords } = useGeolocation();
   const navigate = useNavigate();
   const router = useRouter();
@@ -188,7 +190,13 @@ Obrigado!`;
     window.open(url, "_blank", "noopener,noreferrer");
     void supabase.from("material_contatos")
       .insert({ material_id: id, viewer_id: user?.id ?? null })
-      .then(({ error }) => { if (error) console.warn("Não foi possível registrar o contato."); });
+      .then(({ error }) => {
+        if (error) { console.warn("Não foi possível registrar o contato."); return; }
+        void Promise.all([
+          qc.invalidateQueries({ queryKey: ["company-reviews"] }),
+          qc.invalidateQueries({ queryKey: ["pending-company-reviews"] }),
+        ]);
+      });
   };
 
   return (
@@ -366,11 +374,13 @@ Obrigado!`;
           </div>
         )}
 
-        <div className="mt-6 grid grid-cols-4 gap-3 text-center text-[11px] text-muted-foreground">
+        <div className="mt-6 grid grid-cols-3 gap-3 text-center text-[11px] text-muted-foreground">
           <Stat icon={Eye} value={data.views ?? 0} label="visitas" />
           <Stat icon={MessageCircle} value={data.contatos ?? 0} label="contatos" />
-          <Stat icon={Phone} value={empresa?.avaliacao ?? "—"} label="avaliação" />
           <Stat icon={MapPin} value={formatDistance(dist)} label="distância" />
+        </div>
+        <div className="mt-4">
+          <CompanyReviews companyId={data.empresa_id} companyName={empresa?.nome_empresa} compact />
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { CompanyReviews } from "@/components/company-reviews";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -201,6 +202,9 @@ function EmpresaPublica() {
           ))}
         </div>
       </section>
+      <div className="px-5 pt-6">
+        <CompanyReviews companyId={id} companyName={empresa.nome_empresa || "Marcenaria"} />
+      </div>
     </div>
   );
 }

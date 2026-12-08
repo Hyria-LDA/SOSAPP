@@ -165,6 +165,11 @@ function Admin() {
         <span className="text-xl">→</span>
       </Link>
 
+      <a href="/app/admin/avaliacoes" className="mt-3 block rounded-2xl bg-card p-4 shadow-card">
+        <div className="text-base font-bold">Avaliações denunciadas</div>
+        <div className="text-xs text-muted-foreground">Analisar avaliações das empresas e registrar decisões</div>
+      </a>
+
       <Link
         to="/app/admin/denuncias"
         className="mt-3 flex items-center justify-between rounded-2xl bg-card p-4 shadow-card"
