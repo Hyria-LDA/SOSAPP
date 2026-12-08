@@ -1,8 +1,8 @@
 import { EditMaterialPriceDialog } from "@/components/edit-material-price-dialog";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
@@ -21,7 +21,10 @@ import { formatBRL } from "@/lib/whatsapp";
 
 export const Route = createFileRoute("/_authenticated/app/estoque")({
   validateSearch: (s) =>
-    z.object({ tab: z.enum(["ativo", "vendido", "expirado"]).optional() }).parse(s),
+    z.object({
+      tab: z.enum(["ativo", "vendido", "expirado"]).optional(),
+      ordem: z.enum(["alfabetica", "antigos", "recentes"]).optional().catch(undefined),
+    }).parse(s),
   component: Estoque,
 });
 
@@ -29,7 +32,13 @@ type Tab = "ativo" | "vendido" | "expirado";
 
 function Estoque() {
   const sp = Route.useSearch();
-  const [tab, setTab] = useState<Tab>((sp.tab as Tab) ?? "ativo");
+  const navigate = useNavigate({ from: "/app/estoque" });
+  const tab: Tab = sp.tab ?? "ativo";
+  const order = sp.ordem ?? "recentes";
+  const updateView = (patch: Partial<typeof sp>) => {
+    setOpen(null);
+    void navigate({ search: previous => ({ ...previous, ...patch }), replace: true, resetScroll: false });
+  };
   const qc = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const [sellModal, setSellModal] = useState<{ id: string; preco: number } | null>(null);
@@ -70,6 +79,19 @@ function Estoque() {
       return await attachFirstFoto(filtered as any[]);
     },
   });
+
+  const orderedMaterials = useMemo(() => {
+    return [...(data ?? [])].sort((a, b) => {
+      if (order === "alfabetica") {
+        const byName = (a.padrao ?? "").localeCompare(b.padrao ?? "", "pt-BR", {
+          sensitivity: "base", numeric: true,
+        });
+        if (byName) return byName;
+      }
+      const byDate = Date.parse(a.created_at) - Date.parse(b.created_at);
+      return (order === "antigos" ? byDate : -byDate) || a.id.localeCompare(b.id);
+    });
+  }, [data, order]);
 
   const mut = useMutation({
     mutationFn: async ({
@@ -140,7 +162,7 @@ function Estoque() {
         {(["ativo", "vendido", "expirado"] as Tab[]).map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => updateView({ tab: t })}
             className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold capitalize transition ${tab === t ? "bg-card shadow-card text-foreground" : "text-muted-foreground"}`}
           >
             {t === "ativo" ? "Ativos" : t === "vendido" ? "Vendidos" : "Expirados"}
@@ -148,13 +170,26 @@ function Estoque() {
         ))}
       </div>
 
+      <label className="mt-4 block text-sm font-semibold">
+        Ordenar anúncios
+        <select
+          value={order}
+          onChange={event => updateView({ ordem: event.target.value as NonNullable<typeof sp.ordem> })}
+          className="mt-2 h-12 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none focus:border-primary"
+        >
+          <option value="recentes">Mais novo primeiro</option>
+          <option value="antigos">Mais antigo primeiro</option>
+          <option value="alfabetica">Ordem alfabética (A–Z)</option>
+        </select>
+      </label>
+
       <div className="mt-4 space-y-2 pb-10">
         {(data ?? []).length === 0 && (
           <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
             Nenhum anúncio aqui.
           </div>
         )}
-        {(data ?? []).map((m: any) => {
+        {orderedMaterials.map((m: any) => {
           const foto = m.foto;
           return (
             <div
