@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { RejectMaterialDialog } from "@/components/reject-material-dialog";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -444,9 +445,11 @@ function RecentMaterials() {
                     ))}
                   </div>
                 ) : (
-                  <div className="rounded-xl bg-secondary p-8 text-center text-sm">
-                    {row.status === "deleted_admin" ? "Fotos removidas na exclusão" : "Anúncio sem fotos"}
-                  </div>
+                  row.status === "deleted_admin" ? (
+                    <div className="rounded-xl bg-secondary p-8 text-center text-sm">Fotos removidas na exclusão</div>
+                  ) : (
+                    <img src={DEFAULT_MATERIAL_PHOTO} alt={DEFAULT_MATERIAL_PHOTO_ALT} loading="lazy" decoding="async" className="aspect-square w-full rounded-xl object-contain" />
+                  )
                 )}
                 <Link
                   to="/app/admin/empresas/$id"

@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { HomeActionWaves } from "@/components/home-action-waves";
 import { animateHomeAction } from "@/lib/home-action-feedback";
@@ -379,7 +380,7 @@ function Home() {
                 {m.foto ? (
                   <img
                     src={m.foto}
-                    alt={m.padrao}
+                    alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-cover"

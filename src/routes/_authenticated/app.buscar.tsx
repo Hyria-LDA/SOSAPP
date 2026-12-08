@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { sortMaterialResults } from "@/lib/material-search-order";
 import { trackBehavior } from "@/lib/behavior-analytics";
@@ -716,7 +717,7 @@ function Buscar() {
                   {m.foto ? (
                     <img
                       src={m.foto}
-                      alt={m.padrao}
+                      alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
                       loading="lazy"
                       decoding="async"
                       className="h-full w-full object-cover"

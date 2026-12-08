@@ -343,10 +343,6 @@ function Anunciar() {
       toast.error("Selecione fabricante, padrão e espessura.");
       return;
     }
-    if (photos.length === 0) {
-      toast.error("É necessário adicionar pelo menos uma foto da sobra para publicar o anúncio.");
-      return;
-    }
     const comprimento = Number(f.comprimento_cm);
     const largura = Number(f.largura_cm);
     if (comprimento > MAX_COMPRIMENTO_CM || largura > MAX_LARGURA_CM) {
@@ -459,9 +455,10 @@ function Anunciar() {
           ai_status: "pending",
         });
       }
-      if (rows.length === 0) throw new Error("Nenhuma foto foi enviada.");
-      const ins = await supabase.from("fotos_materiais").insert(rows as any);
-      if (ins.error) throw ins.error;
+      if (rows.length > 0) {
+        const ins = await supabase.from("fotos_materiais").insert(rows as any);
+        if (ins.error) throw ins.error;
+      }
 
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
       trackBehavior("publish_success");
@@ -774,7 +771,7 @@ function Anunciar() {
 
         {/* ============ BLOCO: FOTOS ============ */}
         {espessuraMm && (
-          <Section title={`Fotos da sobra · ${photos.length}/${MAX_PHOTOS}`}>
+          <Section title={`Fotos opcionais · ${photos.length}/${MAX_PHOTOS}`}>
             <p className="-mt-1 text-xs text-muted-foreground">
               Você pode selecionar até 3 fotos de uma vez na galeria. Utilize fotos claras e mostre a peça inteira sempre que possível.
             </p>
@@ -794,15 +791,15 @@ function Anunciar() {
               ))}
             </div>
             {photos.length === 0 && (
-              <p className="text-xs font-semibold text-destructive">
-                ⚠ Adicione pelo menos 1 foto para publicar.
+              <p className="text-xs text-muted-foreground">
+                Sem fotos, o anúncio usará uma imagem ilustrativa padrão.
               </p>
             )}
           </Section>
         )}
 
         <button
-          disabled={saving || photos.length === 0}
+          disabled={saving}
           className="flex h-14 w-full items-center justify-center rounded-2xl bg-primary text-base font-bold text-primary-foreground shadow-pop disabled:opacity-60"
         >
           {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Publicar anúncio"}

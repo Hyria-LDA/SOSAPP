@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { EditMaterialPriceDialog } from "@/components/edit-material-price-dialog";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -207,7 +208,7 @@ function Estoque() {
                       <img
                         src={foto}
                         className="h-full w-full object-cover"
-                        alt=""
+                        alt={foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
                         loading="lazy"
                         decoding="async"
                       />

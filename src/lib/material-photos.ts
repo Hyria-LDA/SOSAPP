@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO } from "./material-placeholder";
 import { supabase } from "@/integrations/supabase/client";
 
 // fotos_materiais.url historically stored 10-year signed URLs (security risk).
@@ -116,7 +117,7 @@ export async function attachFirstFoto<T extends { fotos_materiais?: any }>(
 
   return list.map((r) => {
     const source = firstFotoSource(r.fotos_materiais);
-    return { ...r, foto: source ? (map[source.value] ?? null) : null };
+    return { ...r, foto: source ? (map[source.value] ?? null) : DEFAULT_MATERIAL_PHOTO };
   });
 }
 

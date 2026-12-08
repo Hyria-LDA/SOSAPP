@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -177,7 +178,7 @@ function EmpresaPublica() {
                   <img
                     src={m.foto}
                     className="h-full w-full object-cover"
-                    alt=""
+                    alt={m.foto === DEFAULT_MATERIAL_PHOTO ? DEFAULT_MATERIAL_PHOTO_ALT : m.padrao}
                     loading="lazy"
                     decoding="async"
                   />

@@ -1,3 +1,4 @@
+import { DEFAULT_MATERIAL_PHOTO, DEFAULT_MATERIAL_PHOTO_ALT } from "@/lib/material-placeholder";
 import { PreviousMaterialPrice } from "@/components/previous-material-price";
 import { createFileRoute, Link, useNavigate, useRouter, useCanGoBack } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -81,6 +82,7 @@ function Detalhe() {
       return {
         ...material,
         fotos_materiais: fotosSigned,
+        hasUploadedPhotos: !!material.fotos_materiais?.length,
         empresas: Array.isArray(empresa) ? empresa[0] : empresa,
       };
     },
@@ -172,9 +174,11 @@ Obrigado!`;
               ))
             ) : (
               <CarouselItem className="h-full pl-0">
-                <div className="grid h-full place-items-center text-sm text-muted-foreground">
-                  Sem fotos
-                </div>
+                {data.hasUploadedPhotos ? (
+                  <div className="grid h-full place-items-center text-sm text-muted-foreground">Não foi possível carregar as fotos.</div>
+                ) : (
+                  <img src={DEFAULT_MATERIAL_PHOTO} alt={DEFAULT_MATERIAL_PHOTO_ALT} decoding="async" className="h-full w-full object-contain" />
+                )}
               </CarouselItem>
             )}
           </CarouselContent>
