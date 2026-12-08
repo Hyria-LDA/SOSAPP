@@ -792,6 +792,8 @@ function Buscar() {
       {showPadraoPicker && fabricanteSel && (
         <PadraoPicker
           fabricanteId={params.fabricante_id}
+          fabricanteNome={fabricanteSel.nome}
+          selected={params.padrao_id}
           onClose={() => setShowPadraoPicker(false)}
           onSelect={(item) => {
             update({
@@ -902,26 +904,37 @@ function FabricantePicker({
 
 function PadraoPicker({
   fabricanteId,
+  fabricanteNome,
+  selected,
   onClose,
   onSelect,
 }: {
   fabricanteId: string;
+  fabricanteNome: string;
+  selected: string;
   onClose: () => void;
   onSelect: (item: AutoItem | null) => void;
 }) {
-  const { data } = useQuery({
+  const [q, setQ] = useState("");
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["padroes-auto", fabricanteId],
-    queryFn: async () => {
-      let query = supabase
-        .from("padroes")
-        .select("id, nome, fabricante_id, fabricantes:fabricante_id(nome)")
-        .order("nome")
-        .limit(200);
-      if (fabricanteId) query = query.eq("fabricante_id", fabricanteId);
-      const { data, error } = await query;
-      if (error) throw error;
+    queryFn: async ({ signal }) => {
+      const rows = [];
+      let cursor: string | undefined;
+      for (;;) {
+        let query = supabase.from("padroes")
+          .select("id, nome, fabricante_id, fabricantes:fabricante_id(nome)")
+          .order("id").limit(500);
+        if (fabricanteId) query = query.eq("fabricante_id", fabricanteId);
+        if (cursor) query = query.gt("id", cursor);
+        const { data: page, error } = await query.abortSignal(signal);
+        if (error) throw error;
+        if (!page?.length) break;
+        rows.push(...page);
+        cursor = page[page.length - 1].id;
+      }
       return sortByNome(
-        (data ?? []).map((p: any) => ({
+        rows.map((p: any) => ({
           id: p.id,
           nome: p.nome,
           fabricante_id: p.fabricante_id,
@@ -931,8 +944,21 @@ function PadraoPicker({
     },
   });
 
+  const filtered = useMemo(() => {
+    const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    const term = normalize(q.trim());
+    return (data ?? []).filter(item => normalize(item.nome).includes(term));
+  }, [data, q]);
+
   return (
     <Sheet title="Selecionar Cor / Padrão" onClose={onClose}>
+      <div className="px-4 pb-2">
+        <div className="flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-3">
+          <Search className="h-4 w-4 text-muted-foreground" />
+          <input value={q} onChange={event => setQ(event.target.value)} aria-label="Buscar cor ou padrão" placeholder={`Buscar padrão ${fabricanteNome}`} className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          {q && <button type="button" aria-label="Limpar busca de padrão" onClick={()=>setQ("")} className="p-2"><X className="h-4 w-4"/></button>}
+        </div>
+      </div>
       <div
         data-sheet-scroll
         className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain pb-2"
@@ -944,7 +970,7 @@ function PadraoPicker({
         >
           <span className="font-semibold text-muted-foreground">Qualquer padrão</span>
         </SheetOptionButton>
-        {(data ?? []).map((item) => (
+        {filtered.map((item) => (
           <SheetOptionButton
             key={item.id}
             onSelect={() => {
@@ -953,11 +979,14 @@ function PadraoPicker({
             }}
             className="flex min-h-[56px] w-full touch-pan-y select-none items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-secondary active:bg-secondary"
           >
-            <span className="truncate font-semibold">{item.nome}</span>
+            <span className="min-w-0 flex-1 truncate font-semibold">{item.nome}</span>
+            {selected === item.id && <Check className="h-4 w-4 shrink-0 text-primary"/>}
             <span className="shrink-0 text-xs text-muted-foreground">{item.fabricante}</span>
           </SheetOptionButton>
         ))}
-        {(data?.length ?? 0) === 0 && (
+        {isPending && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Carregando padrões…</p>}
+        {isError && <div role="alert" className="px-4 py-4 text-sm">Não foi possível carregar os padrões. <button type="button" className="underline" onClick={()=>void refetch()}>Tentar novamente</button></div>}
+        {!isPending && !isError && filtered.length === 0 && (
           <div className="px-4 py-8 text-center text-xs text-muted-foreground">
             Nenhum padrão encontrado.
           </div>
