@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { loadMaterialPatternImages } from "@/lib/material-pattern-images";
 import { getMaterialPlaceholder } from "@/lib/material-placeholder";
 
 /** For ads without uploaded photos only; catalog imagery is never moderated as a user photo. */
@@ -11,7 +13,14 @@ export function MaterialPlaceholderImage({
   className?: string;
   loading?: "lazy" | "eager";
 }) {
-  const selected = getMaterialPlaceholder(padraoId);
+  const { data: catalogImages } = useQuery({
+    queryKey: ["material-pattern-images"],
+    queryFn: loadMaterialPatternImages,
+    enabled: Boolean(padraoId),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const selected = getMaterialPlaceholder(padraoId, catalogImages);
   const [failedUrl, setFailedUrl] = useState<string>();
   const placeholder = failedUrl === selected.url ? getMaterialPlaceholder() : selected;
   return (

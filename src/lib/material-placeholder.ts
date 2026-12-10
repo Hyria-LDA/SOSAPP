@@ -38,8 +38,12 @@ for (const [path, url] of Object.entries(MATERIAL_PATTERN_IMAGE_ASSETS)) {
 }
 
 /** Resolve at display time so existing photo-free ads also get future catalog images. */
-export function getMaterialPlaceholder(padraoId?: string | null): MaterialPlaceholder {
-  const url = padraoId ? patternImages.get(padraoId.toLowerCase()) : undefined;
+export function getMaterialPlaceholder(
+  padraoId?: string | null,
+  catalogImages?: ReadonlyMap<string, string>,
+): MaterialPlaceholder {
+  const id = padraoId?.toLowerCase();
+  const url = id ? catalogImages?.get(id) || patternImages.get(id) : undefined;
   return url
     ? {
         url,

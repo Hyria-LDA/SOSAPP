@@ -33,7 +33,8 @@ function loadModule(filename, dependencies) {
   return exports;
 }
 
-function setup({ assets = defaultAssets, failSigning = false } = {}) {
+function setup({ assets = defaultAssets, failSigning = false, catalogImages = new Map() } = {}) {
+  let catalogRequests = 0;
   const storageCalls = [];
   const placeholder = loadModule("material-placeholder.ts", {
     "@/assets/material-sem-foto.jpg": { default: genericUrl },
@@ -56,13 +57,14 @@ function setup({ assets = defaultAssets, failSigning = false } = {}) {
   };
   const photos = loadModule("material-photos.ts", {
     "./material-placeholder": placeholder,
+    "./material-pattern-images": { async loadMaterialPatternImages() { catalogRequests++; return catalogImages; } },
     "@/integrations/supabase/client": { supabase: { storage: { from(bucket) {
       storageCalls.push({ method: "from", bucket });
       assert.equal(bucket, "materiais");
       return signingApi;
     } } } },
   });
-  return { placeholder, photos, storageCalls };
+  return { placeholder, photos, storageCalls, getCatalogRequests: () => catalogRequests };
 }
 
 function assertIllustration(actual, source, url) {
@@ -181,4 +183,29 @@ test("failed signing preserves the advertiser-photo classification instead of sh
     assert.equal(item.fotoOrigem, "anunciante");
   }
   assert.ok(storageCalls.length > 0);
+});
+
+
+test("existing photo-free ads use the current database image without rewriting photo records", async () => {
+  const remote = "https://example.com/storage/v1/object/public/padroes/pattern.webp";
+  const { photos, getCatalogRequests, storageCalls } = setup({ catalogImages: new Map([[firstPatternId, remote]]) });
+  const old = { id: "old-ad", created_at: "2026-01-01", padrao_id: firstPatternId, fotos_materiais: [] };
+  const result = await photos.attachFirstFoto([old, { ...old, id: "new-ad" }]);
+  assert.equal(getCatalogRequests(), 1);
+  for (const row of result) {
+    assert.equal(row.foto, remote);
+    assert.equal(row.fotoOrigem, "pattern");
+    assert.equal(row.fotoIlustrativa, true);
+    assert.deepEqual(row.fotos_materiais, []);
+  }
+  assert.equal(old.foto, undefined);
+  assert.deepEqual(storageCalls, []);
+});
+
+test("real photos never request or yield to catalog images", async () => {
+  const { photos, getCatalogRequests } = setup({ catalogImages: new Map([[firstPatternId, "https://example.com/pattern.jpg"]]) });
+  const rows = await photos.attachFirstFoto([{ padrao_id: firstPatternId, fotos_materiais: [{ url: "real.jpg", ordem: 0 }] }]);
+  assert.equal(getCatalogRequests(), 0);
+  assert.equal(rows[0].fotoOrigem, "anunciante");
+  assert.equal(rows[0].foto, "https://signed/real.jpg");
 });

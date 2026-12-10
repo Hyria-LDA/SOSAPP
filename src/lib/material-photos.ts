@@ -1,3 +1,4 @@
+import { loadMaterialPatternImages } from "./material-pattern-images";
 import { getMaterialPlaceholder } from "./material-placeholder";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -110,7 +111,11 @@ export async function attachFirstFoto<T extends {
   const list = rows ?? [];
   const sources = list.map((r) => firstFotoSource(r.fotos_materiais));
   const thumbnails = sources.filter((source) => source?.isThumbnail).map((source) => source!.value);
-  const map = await signMateriaisPaths(thumbnails);
+  const needsCatalog = list.some((row, index) => !sources[index] && row.padrao_id);
+  const [map, catalogImages] = await Promise.all([
+    signMateriaisPaths(thumbnails),
+    needsCatalog ? loadMaterialPatternImages() : Promise.resolve(undefined),
+  ]);
 
   const fallbackValues = Array.from(
     new Set(
@@ -135,7 +140,7 @@ export async function attachFirstFoto<T extends {
         fotoOrigem: "anunciante" as const,
       };
     }
-    const placeholder = getMaterialPlaceholder(r.padrao_id);
+    const placeholder = getMaterialPlaceholder(r.padrao_id, catalogImages);
     return {
       ...r,
       foto: placeholder.url,

@@ -968,6 +968,7 @@ export type Database = {
           created_at: string
           fabricante_id: string
           id: string
+          imagem_url: string | null
           nome: string
           ordem: number
         }
@@ -977,6 +978,7 @@ export type Database = {
           created_at?: string
           fabricante_id: string
           id?: string
+          imagem_url?: string | null
           nome: string
           ordem?: number
         }
@@ -986,6 +988,7 @@ export type Database = {
           created_at?: string
           fabricante_id?: string
           id?: string
+          imagem_url?: string | null
           nome?: string
           ordem?: number
         }
