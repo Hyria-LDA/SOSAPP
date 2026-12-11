@@ -242,7 +242,7 @@ function Buscar() {
         return encaixaNormal || encaixaGirado;
       });
     }
-    const hasSel = !!(params.fabricante_id || params.padrao_id);
+    const hasSel = !!(params.fabricante_id || params.padrao_id || espessurasSel.length || effectiveCompMin || effectiveLargMin || params.raio !== 50);
     const planRank = (m: any) => {
       const slug = m.plano_vigente === false ? "free" : (m.plano_slug ?? "free");
       switch (slug) {
@@ -281,7 +281,7 @@ function Buscar() {
     return list;
   }, [data, coords, params, effectiveCompMin, effectiveLargMin, raioBusca, rotationSeed, selectedOrder]);
 
-  const hasSelection = !!(params.fabricante_id || params.padrao_id);
+  const hasSelection = !!(params.fabricante_id || params.padrao_id || espessurasSel.length || effectiveCompMin || effectiveLargMin || params.raio !== 50);
   const visibleResults = results.slice(0, visibleResultCount);
   const lastSearchMetric = useRef("");
   useEffect(() => {
@@ -404,8 +404,6 @@ function Buscar() {
     .filter(Boolean)
     .join(" • ");
 
-  const showFilters = !!(params.fabricante_id || params.padrao_id);
-
   return (
     <div className="safe-top px-5 pt-4 pb-10">
       <header className="flex items-center gap-2">
@@ -418,7 +416,7 @@ function Buscar() {
       <div className="mt-5 space-y-5">
         {/* ============ BLOCO: MATERIAL ============ */}
         <Section title="Material">
-          <FieldLabel label="Fabricante">
+          <FieldLabel label="Fabricante (opcional)">
             <button
               onClick={() => setShowFabPicker(true)}
               className={`group flex h-12 w-full items-center justify-between gap-2 rounded-2xl border-2 bg-card px-4 text-sm font-semibold shadow-sm transition hover:border-primary focus:border-primary focus:outline-none active:border-primary ${
@@ -429,7 +427,7 @@ function Buscar() {
             >
               <span className="truncate">
                 {fabricanteSel?.nome ?? (
-                  <span className="font-medium text-muted-foreground">Selecione o fabricante</span>
+                  <span className="font-medium text-muted-foreground">Todos os fabricantes</span>
                 )}
               </span>
               <span className="flex shrink-0 items-center gap-1.5">
@@ -451,26 +449,21 @@ function Buscar() {
 
           <FieldLabel label="Cor / Padrão">
             <button
-              onClick={() => {
-                if (fabricanteSel) setShowPadraoPicker(true);
-              }}
-              disabled={!fabricanteSel}
+              onClick={() => setShowPadraoPicker(true)}
               className={`group flex h-12 w-full items-center justify-between gap-2 rounded-2xl border-2 px-4 text-sm font-semibold shadow-sm transition hover:border-primary focus:border-primary focus:outline-none active:border-primary ${
-                !fabricanteSel
-                  ? "cursor-not-allowed border-dashed border-border bg-secondary/40 text-muted-foreground hover:border-border"
-                  : padraoSel
-                    ? "border-primary/60 bg-card text-foreground"
-                    : "border-border bg-card text-foreground"
+                padraoSel
+                  ? "border-primary/60 bg-card text-foreground"
+                  : "border-border bg-card text-foreground"
               }`}
             >
               <span className="truncate">
-                {!fabricanteSel
-                  ? "Escolha o fabricante primeiro"
-                  : (padraoSel?.nome ?? (
-                      <span className="font-medium text-muted-foreground">
-                        Selecione a cor / padrão
-                      </span>
-                    ))}
+                {padraoSel ? (
+                  fabricanteSel ? padraoSel.nome : `${padraoSel.nome} · ${padraoSel.fabricante}`
+                ) : (
+                  <span className="font-medium text-muted-foreground">
+                    Selecione a cor / padrão
+                  </span>
+                )}
               </span>
               <span className="flex shrink-0 items-center gap-1.5">
                 {padraoSel && (
@@ -483,10 +476,10 @@ function Buscar() {
                   />
                 )}
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-full transition ${fabricanteSel ? "bg-secondary group-hover:bg-primary/10" : "bg-secondary"}`}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary transition group-hover:bg-primary/10"
                 >
                   <ChevronDown
-                    className={`h-4 w-4 transition ${fabricanteSel ? "text-foreground" : "text-muted-foreground"}`}
+                    className="h-4 w-4 text-foreground transition"
                   />
                 </span>
               </span>
@@ -494,8 +487,7 @@ function Buscar() {
           </FieldLabel>
         </Section>
 
-        {/* ============ BLOCO: FILTROS (aparece aos poucos) ============ */}
-        {showFilters && (
+        {/* Filtros disponíveis mesmo sem selecionar fabricante ou padrão. */}
           <Section title="Filtros">
             {/* Espessuras */}
             <FieldLabel label="Espessura">
@@ -641,7 +633,6 @@ function Buscar() {
               </div>
             </div>
           </Section>
-        )}
 
         {/* ============ RESULTADOS ============ */}
         <div className="space-y-3">
@@ -672,7 +663,7 @@ function Buscar() {
           </div>
           {!hasSelection && !isLoading && results.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Selecione fabricante e cor acima para ver apenas os compatíveis.
+              Use os filtros acima para refinar sua busca. O fabricante é opcional.
             </p>
           )}
 
@@ -792,10 +783,10 @@ function Buscar() {
           }}
         />
       )}
-      {showPadraoPicker && fabricanteSel && (
+      {showPadraoPicker && (
         <PadraoPicker
           fabricanteId={params.fabricante_id}
-          fabricanteNome={fabricanteSel.nome}
+          fabricanteNome={fabricanteSel?.nome ?? ""}
           selected={params.padrao_id}
           onClose={() => setShowPadraoPicker(false)}
           onSelect={(item) => {
@@ -958,7 +949,7 @@ function PadraoPicker({
       <div className="px-4 pb-2">
         <div className="flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-3">
           <Search className="h-4 w-4 text-muted-foreground" />
-          <input value={q} onChange={event => setQ(event.target.value)} aria-label="Buscar cor ou padrão" placeholder={`Buscar padrão ${fabricanteNome}`} className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          <input value={q} onChange={event => setQ(event.target.value)} aria-label="Buscar cor ou padrão" placeholder={fabricanteNome ? `Buscar padrão ${fabricanteNome}` : "Buscar cor ou padrão em todas as marcas"} className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none" />
           {q && <button type="button" aria-label="Limpar busca de padrão" onClick={()=>setQ("")} className="p-2"><X className="h-4 w-4"/></button>}
         </div>
       </div>
