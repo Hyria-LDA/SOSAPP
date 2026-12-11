@@ -1,6 +1,8 @@
 import { trackBehavior } from "@/lib/behavior-analytics";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { MaterialPlaceholderImage } from "@/components/material-placeholder-image";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -20,7 +22,6 @@ import {
   ImagePlus,
   Loader2,
   Search,
-  Star,
   X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,7 +31,7 @@ import { UpgradeModal } from "@/components/upgrade-modal";
 import { Sheet, SheetOptionButton } from "@/components/sheet";
 import { sortByNome } from "@/lib/sort";
 
-const MAX_PHOTOS = 3;
+const MAX_PHOTOS = 1;
 const MAX_FILE_MB = 20;
 const MAX_COMPRIMENTO_CM = 275;
 const MAX_LARGURA_CM = 185;
@@ -42,11 +43,6 @@ const EMPTY_FORM = {
   preco: "",
   observacoes: "",
 };
-const PHOTO_SLOTS: { title: string; hint: string }[] = [
-  { title: "Foto Principal", hint: "Visão geral da peça inteira" },
-  { title: "Foto Opcional", hint: "Detalhes da superfície (cor, padrão, veio)" },
-  { title: "Foto Opcional", hint: "Furos, recortes, bordas ou defeitos" },
-];
 
 type PhotoItem = { file: File; preview: string };
 
@@ -175,6 +171,7 @@ function loadAnunciarDraft(): AnunciarDraft | null {
       form: {
         ...EMPTY_FORM,
         ...(draft.form && typeof draft.form === "object" ? draft.form : {}),
+        quantidade: "1",
         preco: formatPriceInput(typeof draft.form?.preco === "string" ? draft.form.preco : ""),
       },
     };
@@ -250,26 +247,9 @@ function Anunciar() {
       if (photo) URL.revokeObjectURL(photo.preview);
       nextSlots[idx] = null;
 
-      if (idx === 0) {
-        const nextPhotoIndex = nextSlots.findIndex((item, itemIndex) => itemIndex > 0 && item);
-        if (nextPhotoIndex > 0) {
-          nextSlots[0] = nextSlots[nextPhotoIndex];
-          nextSlots[nextPhotoIndex] = null;
-        }
-      }
-
       return nextSlots;
     });
   };
-  const makeMain = (idx: number) => {
-    setPhotoSlots((previousSlots) => {
-      if (idx <= 0 || !previousSlots[idx]) return previousSlots;
-      const nextSlots = [...previousSlots];
-      [nextSlots[0], nextSlots[idx]] = [nextSlots[idx], nextSlots[0]];
-      return nextSlots;
-    });
-  };
-
   const { data: fabricantes } = useQuery({
     queryKey: ["fabricantes"],
     queryFn: async () => {
@@ -385,7 +365,7 @@ function Anunciar() {
           espessura_mm: Number(espessuraMm),
           comprimento_cm: Number(f.comprimento_cm),
           largura_cm: Number(f.largura_cm),
-          quantidade: Number(f.quantidade),
+          quantidade: 1,
           preco: parsePriceInput(f.preco),
           observacoes: f.observacoes || null,
           cidade: emp.cidade,
@@ -723,41 +703,28 @@ function Anunciar() {
         {/* ============ BLOCO: VENDA ============ */}
         {espessuraMm && (
           <Section title="Informações da venda">
-            <div className="grid grid-cols-2 gap-3">
-              <FieldLabel label="Quantidade">
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  placeholder="1"
-                  className={inputCls}
-                  value={f.quantidade}
-                  onChange={set("quantidade")}
-                />
-              </FieldLabel>
-              <FieldLabel label="Preço total (R$)">
-                <input
-                  ref={priceInputRef}
-                  required
-                  type="text"
-                  inputMode="decimal"
-                  enterKeyHint="done"
-                  placeholder="0,00"
-                  className={inputCls}
-                  value={f.preco}
-                  onChange={(e) =>
-                    setF((s) => ({ ...s, preco: normalizePriceInput(e.target.value) }))
+            <FieldLabel label="Preço total (R$)">
+              <input
+                ref={priceInputRef}
+                required
+                type="text"
+                inputMode="decimal"
+                enterKeyHint="done"
+                placeholder="0,00"
+                className={inputCls}
+                value={f.preco}
+                onChange={(e) =>
+                  setF((s) => ({ ...s, preco: normalizePriceInput(e.target.value) }))
+                }
+                onBlur={finalizePrice}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.currentTarget.blur();
                   }
-                  onBlur={finalizePrice}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      event.currentTarget.blur();
-                    }
-                  }}
-                />
-              </FieldLabel>
-            </div>
+                }}
+              />
+            </FieldLabel>
             <FieldLabel label="Observações">
               <textarea
                 className={inputCls + " h-24 py-2"}
@@ -771,30 +738,31 @@ function Anunciar() {
 
         {/* ============ BLOCO: FOTOS ============ */}
         {espessuraMm && (
-          <Section title={`Fotos opcionais · ${photos.length}/${MAX_PHOTOS}`}>
-            <p className="-mt-1 text-xs text-muted-foreground">
-              Você pode selecionar até 3 fotos de uma vez na galeria. Utilize fotos claras e mostre a peça inteira sempre que possível.
-            </p>
-            <div className="grid grid-cols-3 gap-2.5">
-              {Array.from({ length: MAX_PHOTOS }).map((_, i) => (
-                <PhotoSlot
-                  key={i}
-                  index={i}
-                  item={photoSlots[i] ?? undefined}
-                  meta={PHOTO_SLOTS[i]}
-                  onAdd={(file) => addPhotos(i, [file])}
-                  onAddMany={(files) => addPhotos(i, files)}
-                  remaining={MAX_PHOTOS - photos.length + (photoSlots[i] ? 1 : 0)}
-                  onRemove={() => removePhoto(i)}
-                  onMakeMain={() => makeMain(i)}
+          <Section title="Fotos">
+            <div className="grid grid-cols-3 items-start gap-2.5">
+              <div className="col-span-2 min-w-0">
+                <MaterialPlaceholderImage
+                  padraoId={padraoId}
+                  loading="eager"
+                  className="aspect-square w-full rounded-2xl bg-secondary/40 ring-1 ring-border"
                 />
-              ))}
+                <p className="mt-2 text-xs font-bold text-foreground">{padraoSelected?.nome}</p>
+              </div>
+              <div className="min-w-0">
+                <PhotoSlot
+                  item={photoSlots[0] ?? undefined}
+                  onAdd={(file) => addPhotos(0, [file])}
+                  onAddMany={(files) => addPhotos(0, files)}
+                  remaining={1}
+                  onRemove={() => removePhoto(0)}
+                />
+              </div>
             </div>
-            {photos.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                Sem fotos, o anúncio usará uma imagem ilustrativa padrão.
-              </p>
-            )}
+            <p className="text-xs text-muted-foreground">
+              A imagem do padrão é ilustrativa. Se ainda não houver uma imagem cadastrada,
+              mostramos uma imagem padrão. Você pode adicionar uma foto real da peça;
+              ela será a foto principal do anúncio.
+            </p>
           </Section>
         )}
 
@@ -1020,29 +988,22 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function PhotoSlot({
-  index,
   item,
-  meta,
   onAdd,
   onRemove,
-  onMakeMain,
   onAddMany,
   remaining,
 }: {
-  index: number;
   item?: PhotoItem;
-  meta: { title: string; hint: string };
   onAdd: (file: File) => void;
   onAddMany: (files: File[]) => void;
   remaining: number;
   onRemove: () => void;
-  onMakeMain: () => void;
 }) {
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [openingMedia, setOpeningMedia] = useState(false);
-  const isMain = index === 0;
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
     const selected = Array.from(input.files ?? []);
@@ -1131,7 +1092,7 @@ function PhotoSlot({
     try {
       const { results } = await NativeCamera.chooseFromGallery({
         mediaType: MediaTypeSelection.Photo,
-        allowMultipleSelection: true,
+        allowMultipleSelection: false,
         limit: Math.max(1, remaining),
         quality: 90,
         targetWidth: 2048,
@@ -1184,52 +1145,36 @@ function PhotoSlot({
       >
         {item ? (
           <>
-            <img src={item.preview} alt={meta.title} className="h-full w-full object-cover" />
-            {isMain && (
-              <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground shadow">
-                <Star className="h-3 w-3 fill-current" /> Principal
-              </span>
-            )}
+            <img src={item.preview} alt="Foto da peça" className="h-full w-full object-cover" />
             <button
               type="button"
               onClick={onRemove}
-              className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-foreground/70 text-background"
+              className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-full bg-foreground/70 text-background"
               aria-label="Remover foto"
             >
               <X className="h-3.5 w-3.5" />
             </button>
-            {!isMain && (
-              <button
-                type="button"
-                onClick={onMakeMain}
-                className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-center gap-1 rounded-lg bg-background/90 px-1.5 py-1 text-[10px] font-bold text-foreground shadow"
-              >
-                <Star className="h-3 w-3" /> Tornar principal
-              </button>
-            )}
           </>
         ) : (
           <button
             type="button"
             onClick={() => !openingMedia && setShowSourcePicker(true)}
             disabled={openingMedia}
+            aria-label="Adicionar foto opcional da peça"
             className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground"
           >
             {openingMedia ? (
               <Loader2 className="h-6 w-6 animate-spin" />
-            ) : isMain ? (
-              <Camera className="h-6 w-6" />
             ) : (
               <ImagePlus className="h-6 w-6" />
             )}
             <span className="text-[10px] font-bold uppercase tracking-wider">
-              {isMain ? "Adicionar" : "Opcional"}
+              Adicionar
             </span>
           </button>
         )}
         <input
           ref={galleryInputRef}
-          multiple
           type="file"
           accept="image/*"
           className="hidden"
@@ -1243,40 +1188,28 @@ function PhotoSlot({
           className="hidden"
           onChange={handleFile}
         />
-        {showSourcePicker && (
-          <div className="absolute inset-0 z-10 grid place-items-center bg-background/95 p-2">
-            <div className="grid w-full gap-2">
-              <button
-                type="button"
-                onClick={openCamera}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary text-xs font-bold text-primary-foreground"
-              >
-                <Camera className="h-4 w-4" /> Camera
-              </button>
-              <button
-                type="button"
-                onClick={openGallery}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-secondary text-xs font-bold text-foreground"
-              >
-                <ImagePlus className="h-4 w-4" /> Galeria
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSourcePicker(false)}
-                className="h-8 rounded-lg text-[11px] font-semibold text-muted-foreground"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        )}
       </div>
       <div className="px-0.5">
         <p className="text-[10px] font-bold uppercase tracking-wider text-foreground">
-          {meta.title}
+          Foto opcional
         </p>
-        <p className="text-[10px] leading-tight text-muted-foreground">{meta.hint}</p>
+        <p className="text-[10px] leading-tight text-muted-foreground">Uma foto real da peça.</p>
       </div>
+      {showSourcePicker && createPortal(
+        <Sheet title="Adicionar foto da peça" onClose={() => setShowSourcePicker(false)}>
+          <div className="grid gap-3 p-4">
+            <button type="button" onClick={openCamera}
+              className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-bold text-primary-foreground">
+              <Camera className="h-5 w-5" /> Tirar foto
+            </button>
+            <button type="button" onClick={openGallery}
+              className="flex h-12 items-center justify-center gap-2 rounded-xl bg-secondary font-bold text-foreground">
+              <ImagePlus className="h-5 w-5" /> Escolher da galeria
+            </button>
+          </div>
+        </Sheet>,
+        document.body,
+      )}
     </div>
   );
 }

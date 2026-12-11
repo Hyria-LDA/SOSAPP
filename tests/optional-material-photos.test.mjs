@@ -41,7 +41,7 @@ const handlerCode = ts.transpileModule(handlerSource, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText;
 
-function setup({ photoCount = 0, failAt } = {}) {
+function setup({ photoCount = 0, failAt, quantity = "1" } = {}) {
   const calls = {
     materials: [], photos: [], compressed: [], uploads: [], removals: [], deleted: [],
     errors: [], successes: [], navigation: [], removedDrafts: [], behavior: [], saving: [],
@@ -102,7 +102,7 @@ function setup({ photoCount = 0, failAt } = {}) {
   const handler = vm.runInNewContext(handlerCode, {
     fabricanteId: "manufacturer", padraoId: "pattern", espessuraMm: "18",
     fabSelected: { nome: "Fabricante" }, padraoSelected: { nome: "Padrão" },
-    f: { comprimento_cm: "100", largura_cm: "50", quantidade: "1", preco: "25,00", observacoes: "" },
+    f: { comprimento_cm: "100", largura_cm: "50", quantidade: quantity, preco: "25,00", observacoes: "" },
     photos, submittingRef: state, supabase,
     checkPlanLimit: async () => ({ allowed: true }),
     setSaving: (value) => calls.saving.push(value),
@@ -144,6 +144,13 @@ test("an announcement without photos publishes without compression, storage, or 
   assert.deepEqual(scenario.calls.compressed, []);
   assert.deepEqual(scenario.calls.uploads, []);
   assert.deepEqual(scenario.calls.photos, []);
+});
+
+test("an old draft quantity cannot silently change the new single-piece announcement", async () => {
+  const scenario = setup({ quantity: "7" });
+  await scenario.run();
+  assertPublished(scenario);
+  assert.equal(scenario.calls.materials[0].quantidade, 1);
 });
 
 test("a selected photo still uploads and creates a moderation-pending photo record", async () => {
