@@ -1,3 +1,4 @@
+import { readPublicCatalogEntries, savePublicCatalog } from "./public-catalog-cache";
 import { supabase } from "@/integrations/supabase/client";
 
 // Public catalog only. Share one request across cards, detail pages and listings.
@@ -8,8 +9,19 @@ const PAGE_SIZE = 1000;
 let cached: ReadonlyMap<string, string> = new Map();
 let expiresAt = 0;
 let pending: Promise<ReadonlyMap<string, string>> | undefined;
+let restored = false;
+
+function restoreCatalog() {
+  if (restored || typeof window === "undefined") return;
+  restored = true;
+  const saved = readPublicCatalogEntries().find(entry => entry.key[0] === "pattern-images");
+  if (!saved) return;
+  cached = new Map(saved.data.map(row => [String(row.id).toLowerCase(), String(row.imagem_url)]));
+  expiresAt = saved.updatedAt + CACHE_MS;
+}
 
 export function loadMaterialPatternImages(): Promise<ReadonlyMap<string, string>> {
+  restoreCatalog();
   if (Date.now() < expiresAt) return Promise.resolve(cached);
   if (pending) return pending;
   pending = (async () => {
@@ -34,6 +46,7 @@ export function loadMaterialPatternImages(): Promise<ReadonlyMap<string, string>
       }
       cached = images;
       expiresAt = Date.now() + CACHE_MS;
+      savePublicCatalog(["pattern-images"], [...images].map(([id, imagem_url]) => ({ id, imagem_url })));
     } catch {
       // Keep the previous catalog, or local/generic artwork on the first failure.
       expiresAt = Date.now() + FAILURE_CACHE_MS;

@@ -1,3 +1,4 @@
+import { installPublicCatalogCache } from "@/lib/public-catalog-cache";
 import { BehaviorRecorder } from "@/components/behavior-recorder";
 import { trackNotificationOpen } from "@/lib/behavior-analytics";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -294,6 +295,8 @@ function InAppPurchaseSync({ queryClient }: { queryClient: QueryClient }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+
+  useEffect(() => installPublicCatalogCache(queryClient), [queryClient]);
 
   useEffect(() => {
     let stop: (() => void) | undefined;

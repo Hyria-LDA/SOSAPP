@@ -4,7 +4,8 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-function setup() {
+function setup({ savedEntries = [] } = {}) {
+  const saved = [];
   let now = 1_000;
   let records = [{ id: "ABC", imagem_url: "https://example.com/first.jpg" }];
   let fail = false;
@@ -14,8 +15,10 @@ function setup() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
   vm.runInNewContext(outputText, {
-    exports, Date: { now: () => now }, AbortController, setTimeout, clearTimeout,
-    require() { return { supabase: { from(table) {
+    exports, window: {}, Date: { now: () => now }, AbortController, setTimeout, clearTimeout,
+    require(name) {
+      if (name === "./public-catalog-cache") return { readPublicCatalogEntries: () => savedEntries, savePublicCatalog(key, data) { saved.push({ key, data }); } };
+      return { supabase: { from(table) {
       assert.equal(table, "padroes");
       let range;
       return {
@@ -31,7 +34,7 @@ function setup() {
       };
     } } }; },
   });
-  return { load: exports.loadMaterialPatternImages, calls, advance: (ms) => now += ms, setRecords: (r) => records = r, setFailure: (f) => fail = f };
+  return { saved, load: exports.loadMaterialPatternImages, calls, advance: (ms) => now += ms, setRecords: (r) => records = r, setFailure: (f) => fail = f };
 }
 
 test("simultaneous cards and listing requests share a catalog request and cache", async () => {
@@ -84,4 +87,16 @@ test("initial failure and non-HTTPS URLs leave the generic fallback available", 
   s.setFailure(false);
   s.setRecords([{ id: "ABC", imagem_url: "javascript:alert(1)" }]);
   assert.equal((await s.load()).size, 0);
+});
+
+
+test("reopening uses a fresh persisted image catalog without another request", async () => {
+  const s = setup({ savedEntries: [{ key: ["pattern-images"], updatedAt: 900, data: [{ id: "ABC", imagem_url: "https://example.com/saved.webp" }] }] });
+  assert.equal((await s.load()).get("abc"), "https://example.com/saved.webp");
+  assert.equal(s.calls.length, 0);
+  s.advance(300_001);
+  s.setRecords([{ id: "ABC", imagem_url: "https://example.com/new.webp" }]);
+  assert.equal((await s.load()).get("abc"), "https://example.com/new.webp");
+  assert.equal(s.calls.length, 1);
+  assert.equal(s.saved[0].data[0].imagem_url, "https://example.com/new.webp");
 });

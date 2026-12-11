@@ -331,7 +331,7 @@ function NovoAlertaSheet({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("padroes")
-        .select("id, nome")
+        .select("id, nome, categoria, fabricante_id")
         .eq("ativo", true)
         .eq("fabricante_id", form.fabricante_id)
         .order("nome");

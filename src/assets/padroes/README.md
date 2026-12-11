@@ -36,3 +36,14 @@ Esta etapa prepara arquivos no projeto. Não cria tela administrativa de upload.
 - Nenhuma ilustração é gravada em `fotos_materiais`, enviada ao Storage ou incluída na moderação de fotos dos usuários.
 
 As URLs do catálogo são carregadas por uma consulta compartilhada, com paginação quando necessário. Os arquivos locais continuam sendo alternativas. As imagens dos cards são carregadas conforme forem exibidas.
+
+
+## Cache e versões leves — 11/12/2026
+
+- O catálogo de URLs também é guardado no navegador/WebView, junto apenas dos catálogos públicos de marcas, padrões e espessuras. Anúncios, preços, estoque, sessões e planos não entram nesse cache persistente.
+- O armazenamento tem versão de formato, limite de 64 entradas e de 1 milhão de caracteres (aproximadamente até 2 MB de texto UTF-16), e descarte de entradas com mais de 24 horas. Armazenamento indisponível não bloqueia o aplicativo.
+- As consultas dos seletores mantêm as datas originais de atualização ao restaurar os dados. A revalidação das consultas continua funcionando; o catálogo de imagens mantém validade de cinco minutos em memória.
+- Imagens de catálogo devem ter até 800 px no maior lado e preferencialmente WebP. Preserve proporção e cor; mantenha o original fora dos cards. Arquivos já menores não precisam ser recomprimidos.
+- Cada nova imagem recebe outro caminho com hash do conteúdo. Nunca substitua os bytes de um arquivo com cache longo mantendo a mesma URL. Atualize `padroes.imagem_url` para o caminho novo.
+- As imagens já utilizadas podem ser reaproveitadas pelo cache HTTP do navegador/WebView. Não há download antecipado das 324 imagens nem armazenamento de anúncios por service worker.
+- Relatório, originais, versões leves e SQL de reversão desta carga estão na pasta local `Downloads/Catalogo-SOS-2026-12-08/otimizacao-20261211`.

@@ -304,7 +304,7 @@ function NovoPedidoForm({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("padroes")
-        .select("id, nome, fabricante_id")
+        .select("id, nome, categoria, fabricante_id")
         .eq("fabricante_id", fabricanteId)
         .eq("ativo", true)
         .order("ordem");
