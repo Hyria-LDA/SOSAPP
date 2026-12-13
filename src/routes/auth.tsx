@@ -382,8 +382,9 @@ function AuthPage() {
   return (
     <div className="safe-top safe-bottom flex min-h-screen flex-col bg-secondary px-6 py-10">
       <div className="mx-auto w-full max-w-sm">
-        <div className="mb-8 flex justify-center">
-          <Logo size="lg" />
+        {/* Frame the visible artwork instead of the logo's transparent margins. */}
+        <div className="relative mb-4 aspect-[3/1] overflow-hidden">
+          <Logo size="lg" className="absolute left-0 top-1/2 h-auto w-full max-w-none -translate-y-[42%]" />
         </div>
 
         <div className="rounded-3xl bg-card p-6 shadow-card">
