@@ -59,20 +59,20 @@ export const Route = createFileRoute("/_authenticated/app/buscar")({
 type AutoItem = { id: string; nome: string; fabricante: string; fabricante_id: string };
 
 function Buscar() {
+  const { user } = Route.useRouteContext();
   const navigate = useNavigate({ from: "/app/buscar" });
   const params = Route.useSearch();
   const { coords: gpsCoords } = useGeolocation();
 
   // Localização de referência = a marcenaria cadastrada do usuário (fallback: GPS)
   const { data: minhaEmpresa } = useQuery({
-    queryKey: ["minha-empresa-coords"],
+    queryKey: ["minha-empresa-coords", user?.id],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
+      if (!user) return null;
       const { data } = await supabase
         .from("empresas")
         .select("latitude, longitude, cidade, estado")
-        .eq("owner_id", u.user.id)
+        .eq("owner_id", user.id)
         .maybeSingle();
       return data;
     },
@@ -195,10 +195,13 @@ function Buscar() {
       const { data, error } = await query.limit(120);
       if (error) throw error;
       const { attachFirstFoto } = await import("@/lib/material-photos");
-      const list = await attachFirstFoto((data ?? []) as any[]);
-      const ids = list.map((m: any) => m.id);
+      const ids = (data ?? []).map((m: any) => m.id);
+      const [list, planosResult] = await Promise.all([
+        attachFirstFoto((data ?? []) as any[]),
+        ids.length ? supabase.rpc("materiais_planos" as any, { _ids: ids }) : Promise.resolve({ data: null }),
+      ]);
       if (ids.length) {
-        const { data: planos } = await supabase.rpc("materiais_planos" as any, { _ids: ids });
+        const planos = planosResult.data;
         const map = new Map<string, { slug: string; vigente: boolean }>();
         (planos as any[] | null)?.forEach((p) =>
           map.set(p.material_id, { slug: p.plano_slug, vigente: p.plano_vigente }),

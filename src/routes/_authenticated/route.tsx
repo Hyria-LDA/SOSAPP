@@ -53,19 +53,21 @@ export const Route = createFileRoute("/_authenticated")({
       return { user: data.session?.user ?? null };
     }
 
-    const user = await getVerifiedUser();
+    const { data: localSession } = await supabase.auth.getSession();
+    const userId = localSession.session?.user.id;
+    if (!userId) throw redirect({ to: "/auth" });
 
-    if (!user) {
-      throw redirect({ to: "/auth" });
-    }
+    // Session is only a lookup key, never proof of authorization. Verify it with
+    // Auth while RLS-protected profile reads run in parallel on every navigation.
+    const [user, { data: roles, error: roleError }, { data: empresa, error: empresaError }] = await Promise.all([
+      getVerifiedUser(),
+      supabase.from("user_roles").select("role").eq("user_id", userId),
+      supabase.from("empresas").select("onboarded").eq("owner_id", userId).maybeSingle(),
+    ]);
+    if (!user || user.id !== userId) throw redirect({ to: "/auth" });
 
-    // Empresa onboarding gate apenas para áreas autenticadas
+    // Vendedores parceiros não precisam de onboarding de empresa.
     if (!publicPath) {
-      // Vendedores parceiros não precisam de onboarding de empresa
-      const [{ data: roles, error: roleError }, { data: empresa, error: empresaError }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", user.id),
-        supabase.from("empresas").select("onboarded").eq("owner_id", user.id).maybeSingle(),
-      ]);
       if (roles?.some(r=>String(r.role)==="store_partner") && !roles.some(r=>r.role==="admin")) throw redirect({to:"/lojista",search:{store:undefined}});
       if (roleError) throw roleError;
       const isVendedor = (roles ?? []).some((r: any) => r.role === "vendedor");

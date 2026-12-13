@@ -55,14 +55,19 @@ function setup({ assets = defaultAssets, failSigning = false, catalogImages = ne
       return signingResult(path);
     },
   };
+  const supabase = { storage: { from(bucket) {
+    storageCalls.push({ method: "from", bucket });
+    assert.equal(bucket, "materiais");
+    return signingApi;
+  } } };
+  const signer = loadModule("signed-image-urls.ts", {
+    "./image-url-cache": loadModule("image-url-cache.ts", {}),
+    "@/integrations/supabase/client": { supabase },
+  });
   const photos = loadModule("material-photos.ts", {
     "./material-placeholder": placeholder,
     "./material-pattern-images": { async loadMaterialPatternImages() { catalogRequests++; return catalogImages; } },
-    "@/integrations/supabase/client": { supabase: { storage: { from(bucket) {
-      storageCalls.push({ method: "from", bucket });
-      assert.equal(bucket, "materiais");
-      return signingApi;
-    } } } },
+    "./signed-image-urls": signer,
   });
   return { placeholder, photos, storageCalls, getCatalogRequests: () => catalogRequests };
 }

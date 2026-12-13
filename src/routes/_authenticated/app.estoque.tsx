@@ -52,6 +52,7 @@ type StockMutation = {
 function Estoque() {
   const sp = Route.useSearch();
   const navigate = useNavigate({ from: "/app/estoque" });
+  const { user } = Route.useRouteContext();
   const tab: Tab = sp.tab ?? "todos";
   const order = sp.ordem ?? "recentes";
   const searchInput = sp.q ?? "";
@@ -76,16 +77,14 @@ function Estoque() {
   const [editPrice, setEditPrice] = useState<{id:string;title:string;price:number}|null>(null);
 
   const { data, isPending, isFetching, isError, refetch } = useQuery({
-    queryKey: ["meu-estoque", tab, debouncedSearch],
+    queryKey: ["meu-estoque", tab, debouncedSearch, user?.id],
     enabled: !isSearchDebouncing,
     queryFn: async () => {
-      const { data: u, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      if (!u.user) throw new Error("Sua sessão expirou. Entre novamente.");
+      if (!user) throw new Error("Sua sessão expirou. Entre novamente.");
       const { data: emp, error: companyError } = await supabase
         .from("empresas")
         .select("id")
-        .eq("owner_id", u.user.id)
+        .eq("owner_id", user.id)
         .maybeSingle();
       if (companyError) throw companyError;
       if (!emp) return [];

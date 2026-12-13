@@ -15,7 +15,6 @@ import { SplashBannerGate } from "@/components/splash-banner";
 import { BrilhanteSelo } from "@/components/premium-badge";
 import {
   bannerMatchesAudience,
-  getCurrentBannerAudience,
   type BannerTarget,
 } from "@/lib/banner-targeting";
 import { formatDimensions } from "@/lib/material-dimensions";
@@ -55,19 +54,19 @@ function shuffledBanners(items: Banner[]) {
 }
 
 function Home() {
+  const { user } = Route.useRouteContext();
   const [visibleMaterialCount, setVisibleMaterialCount] = useState(7);
   const loadMoreMaterialsRef = useRef<HTMLDivElement>(null);
   const { coords: gpsCoords } = useGeolocation();
   const { data: companyLocation, isPending: locationLoading } = useQuery({
-    queryKey: ["home-company-location"],
+    queryKey: ["home-company-location", user?.id],
     queryFn: async () => {
-      const { data: authData } = await supabase.auth.getUser();
-      if (!authData.user) return null;
+      if (!user) return null;
 
       const { data, error } = await supabase
         .from("empresas")
-        .select("latitude, longitude")
-        .eq("owner_id", authData.user.id)
+        .select("latitude, longitude, estado, cidade")
+        .eq("owner_id", user.id)
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -88,23 +87,20 @@ function Home() {
   const geoKey = hasValidCoords ? `${lat.toFixed(4)},${lng.toFixed(4)}` : "no-geo";
 
   const { data: userPlanSlug } = useQuery({
-    queryKey: ["user-plan-slug"],
+    queryKey: ["user-plan-slug", user?.id],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return "free";
+      if (!user) return "free";
       const { data: status } = await supabase.rpc("get_user_plan_status" as any, {
-        _user_id: u.user.id,
+        _user_id: user.id,
       });
       return ((status as any)?.plano?.slug as string) ?? "free";
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: bannerAudience } = useQuery({
-    queryKey: ["banner-audience"],
-    queryFn: getCurrentBannerAudience,
-    staleTime: 5 * 60 * 1000,
-  });
+  const bannerAudience = useMemo(() => companyLocation === undefined ? undefined :
+    companyLocation?.estado ? { uf: companyLocation.estado, city: companyLocation.cidade ?? null } : null,
+    [companyLocation]);
 
   const { data: banners } = useQuery({
     queryKey: ["home-banners", userPlanSlug ?? "free", bannerAudience],
@@ -218,7 +214,7 @@ function Home() {
 
   return (
     <div className="safe-top px-5 pt-3">
-      <SplashBannerGate />
+      <SplashBannerGate userId={user?.id} slug={userPlanSlug} audience={bannerAudience} />
       <div className="flex items-center justify-between">
         {/* The logo asset has transparent padding. Keep the artwork at its
             current size while removing that empty space from the home header. */}

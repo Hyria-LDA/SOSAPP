@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { signedImageUrls } from "./signed-image-urls";
 
 // banners.imagem_url historically stored long-lived signed URLs (security risk).
 // New rows store only the storage path. These helpers transparently sign paths
@@ -28,14 +28,8 @@ export async function signBannerPaths(
   const toSign: string[] = [];
   const storeValues = unique.filter((v) => v.startsWith("store-media:"));
   if (storeValues.length) {
-    const { data } = await supabase.storage
-      .from("store-media")
-      .createSignedUrls(
-        storeValues.map((v) => v.slice(12)),
-        300,
-      );
-    for (const d of data ?? [])
-      if (d.path && d.signedUrl) result[`store-media:${d.path}`] = d.signedUrl;
+    const storeMap = await signedImageUrls("store-media", storeValues.map(v => v.slice(12)), 300);
+    for (const [path, url] of Object.entries(storeMap)) result[`store-media:${path}`] = url;
   }
   for (const v of unique) {
     if (v.startsWith("store-media:")) continue;
@@ -51,13 +45,7 @@ export async function signBannerPaths(
     }
   }
   if (toSign.length > 0) {
-    const { data } = await supabase.storage
-      .from("banners")
-      .createSignedUrls(toSign, SIGNED_TTL_SECONDS);
-    const pathToSigned: Record<string, string> = {};
-    (data ?? []).forEach((d: any) => {
-      if (d?.path && d?.signedUrl) pathToSigned[d.path] = d.signedUrl;
-    });
+    const pathToSigned = await signedImageUrls("banners", toSign, SIGNED_TTL_SECONDS);
     for (const v of unique) {
       if (v.startsWith("store-media:")) continue;
       if (isFullUrl(v)) {

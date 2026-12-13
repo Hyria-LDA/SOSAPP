@@ -2,7 +2,7 @@ import {getStoreLiveBanners,trackBanner,bannerInDate} from "@/lib/store-live-ban
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { bannerMatchesAudience, getCurrentBannerAudience } from "@/lib/banner-targeting";
+import { bannerMatchesAudience, type BannerAudience } from "@/lib/banner-targeting";
 
 type SplashBannerData = {
   id: string;
@@ -22,13 +22,16 @@ type SplashBannerData = {
 
 const SESSION_KEY = "splash_banner_shown";
 
-export function SplashBannerGate() {
+export function SplashBannerGate({ userId, slug, audience }: {
+  userId?: string; slug?: string; audience: BannerAudience | null | undefined;
+}) {
   const [banner, setBanner] = useState<SplashBannerData | null>(null);
   const [open, setOpen] = useState(false);
   const [remaining, setRemaining] = useState(10);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
+    if (!userId || !slug || audience === undefined) return;
     let cancelled = false;
 
     const clearTimers = () => {
@@ -52,14 +55,6 @@ export function SplashBannerGate() {
     };
 
     (async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return;
-      const { data: status } = await supabase.rpc("get_user_plan_status" as any, {
-        _user_id: u.user.id,
-      });
-      const slug = ((status as any)?.plano?.slug as string) ?? "free";
-      const audience = await getCurrentBannerAudience();
-
       const nowIso = new Date().toISOString();
       const { data } = await supabase
         .from("banners" as any)
@@ -100,7 +95,7 @@ export function SplashBannerGate() {
       cancelled = true;
       clearTimers();
     };
-  }, []);
+  }, [userId, slug, audience]);
 
   useEffect(() => {
     if (!open) return;

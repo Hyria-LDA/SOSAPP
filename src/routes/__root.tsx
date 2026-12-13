@@ -158,6 +158,7 @@ function InAppNotificationListener({ queryClient }: { queryClient: QueryClient }
   const router = useRouter();
 
   useEffect(() => {
+    let subscribedUser: string | null = null;
     let currentChannel: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
 
@@ -165,10 +166,13 @@ function InAppNotificationListener({ queryClient }: { queryClient: QueryClient }
       if (!currentChannel) return;
       supabase.removeChannel(currentChannel);
       currentChannel = null;
+      subscribedUser = null;
     };
 
     const subscribeForUser = (userId: string) => {
+      if (cancelled || subscribedUser === userId) return;
       cleanupChannel();
+      subscribedUser = userId;
       currentChannel = supabase
         .channel(`notif-toast-${userId}`)
         .on(
@@ -197,10 +201,6 @@ function InAppNotificationListener({ queryClient }: { queryClient: QueryClient }
         )
         .subscribe();
     };
-
-    supabase.auth.getUser().then(({ data }) => {
-      if (!cancelled && data.user) subscribeForUser(data.user.id);
-    });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
@@ -333,35 +333,12 @@ function RootComponent() {
       }, 0);
     });
 
-    // Logger global de falhas de carregamento de imagens (web + WebView Android).
-    const onImgError = async (e: Event) => {
-      const t = e.target as HTMLElement | null;
-      if (!t || t.tagName !== "IMG") return;
-      const img = t as HTMLImageElement;
-      const url = img.currentSrc || img.src || "";
-      let status: number | "n/a" = "n/a";
-      if (url && /^https?:\/\//i.test(url)) {
-        try {
-          const r = await fetch(url, { method: "HEAD", cache: "no-store" });
-          status = r.status;
-        } catch {
-          /* network/CORS */
-        }
-      }
-      console.warn("[img-error] falha ao carregar imagem", {
-        url: url || "(vazio)",
-        httpStatus: status,
-        alt: img.alt,
-        naturalWidth: img.naturalWidth,
-        ua: navigator.userAgent,
-      });
-    };
-    window.addEventListener("error", onImgError, true);
+    // Image components handle fallback/retry. Do not issue an extra network probe
+    // for every failed image (especially when the device is offline).
 
     return () => {
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
       sub.subscription.unsubscribe();
-      window.removeEventListener("error", onImgError, true);
     };
   }, [router, queryClient]);
 

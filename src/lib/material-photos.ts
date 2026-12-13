@@ -1,6 +1,6 @@
 import { loadMaterialPatternImages } from "./material-pattern-images";
 import { getMaterialPlaceholder } from "./material-placeholder";
-import { supabase } from "@/integrations/supabase/client";
+import { signedImageUrls } from "./signed-image-urls";
 
 // fotos_materiais.url historically stored 10-year signed URLs (security risk).
 // New rows store only the storage path. These helpers transparently sign paths
@@ -32,15 +32,8 @@ export function extractMateriaisPath(url: string): string | null {
 
 /** Gera uma nova signed URL para um path. Usado em retry quando a anterior expirou. */
 export async function resignMateriaisPath(path: string): Promise<string | null> {
-  const { data, error } = await supabase.storage
-    .from("materiais")
-    .createSignedUrl(path, SIGNED_TTL_SECONDS);
-  if (error || !data?.signedUrl) {
-    // eslint-disable-next-line no-console
-    console.warn("[material-photos] resign failed", { path, error });
-    return null;
-  }
-  return data.signedUrl;
+  const map = await signedImageUrls("materiais", [path], SIGNED_TTL_SECONDS, { force: true });
+  return map[path] ?? null;
 }
 
 export async function signMateriaisPaths(values: string[]): Promise<Record<string, string>> {
@@ -52,23 +45,7 @@ export async function signMateriaisPaths(values: string[]): Promise<Record<strin
     else toSign.push(v);
   }
   if (toSign.length > 0) {
-    const { data, error } = await supabase.storage
-      .from("materiais")
-      .createSignedUrls(toSign, SIGNED_TTL_SECONDS);
-    if (error) {
-      // eslint-disable-next-line no-console
-      console.warn("[material-photos] createSignedUrls failed", { error, toSign });
-    }
-    (data ?? []).forEach((d: any) => {
-      if (d?.path && d?.signedUrl) result[d.path] = d.signedUrl;
-      else if (d?.error) {
-        // eslint-disable-next-line no-console
-        console.warn("[material-photos] sign failed for path", { path: d?.path, error: d.error });
-      }
-    });
-    // Note: paths that failed to sign are intentionally NOT mapped to ""
-    // so callers can detect missing entries and render a fallback instead
-    // of emitting <img src="">.
+    Object.assign(result, await signedImageUrls("materiais", toSign, SIGNED_TTL_SECONDS));
   }
   return result;
 }
@@ -85,14 +62,12 @@ async function signListingFallback(value: string): Promise<string | null> {
   const path = isFullUrl(value) ? extractMateriaisPath(value) : value;
   if (!path) return value;
 
-  const { data, error } = await supabase.storage
-    .from("materiais")
-    .createSignedUrl(path, SIGNED_TTL_SECONDS, {
-      transform: { width: 480, height: 480, resize: "cover", quality: 70 },
-    });
-  if (!error && data?.signedUrl) return data.signedUrl;
-
-  return resignMateriaisPath(path);
+  const map = await signedImageUrls("materiais", [path], SIGNED_TTL_SECONDS, {
+    transform: { width: 480, height: 480, resize: "cover", quality: 70 },
+  });
+  if (map[path]) return map[path];
+  const original = await signMateriaisPaths([path]);
+  return original[path] ?? null;
 }
 
 /** Prefer real photos; catalog artwork is display-only, never a fotos_materiais row. */
@@ -112,22 +87,16 @@ export async function attachFirstFoto<T extends {
   const sources = list.map((r) => firstFotoSource(r.fotos_materiais));
   const thumbnails = sources.filter((source) => source?.isThumbnail).map((source) => source!.value);
   const needsCatalog = list.some((row, index) => !sources[index] && row.padrao_id);
-  const [map, catalogImages] = await Promise.all([
+  const fallbackValues = Array.from(new Set(
+    sources.filter((source) => source && !source.isThumbnail).map((source) => source!.value),
+  ));
+  // Start legacy previews alongside thumbnails/catalog, instead of another waterfall.
+  const [map, catalogImages, fallbackImages] = await Promise.all([
     signMateriaisPaths(thumbnails),
     needsCatalog ? loadMaterialPatternImages() : Promise.resolve(undefined),
+    Promise.all(fallbackValues.map(async value => [value, await signListingFallback(value)] as const)),
   ]);
-
-  const fallbackValues = Array.from(
-    new Set(
-      sources.filter((source) => source && !source.isThumbnail).map((source) => source!.value),
-    ),
-  );
-  await Promise.all(
-    fallbackValues.map(async (value) => {
-      const signed = await signListingFallback(value);
-      if (signed) map[value] = signed;
-    }),
-  );
+  for (const [value, signed] of fallbackImages) if (signed) map[value] = signed;
 
   return list.map((r) => {
     const source = firstFotoSource(r.fotos_materiais);

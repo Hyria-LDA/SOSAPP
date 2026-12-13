@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 export function useUnreadNotifs() {
   const { user } = useAuth();
+  const userId = user?.id;
   const qc = useQueryClient();
 
   const { data } = useQuery({
@@ -22,19 +23,19 @@ export function useUnreadNotifs() {
   });
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     const ch = supabase
-      .channel(`notif-count-${user.id}`)
+      .channel(`notif-count-${userId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "notificacoes", filter: `user_id=eq.${user.id}` },
-        () => qc.invalidateQueries({ queryKey: ["notificacoes-unread", user.id] }),
+        { event: "*", schema: "public", table: "notificacoes", filter: `user_id=eq.${userId}` },
+        () => qc.invalidateQueries({ queryKey: ["notificacoes-unread", userId] }),
       )
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [user, qc]);
+  }, [userId, qc]);
 
   return data ?? 0;
 }
