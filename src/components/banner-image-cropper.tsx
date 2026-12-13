@@ -127,14 +127,14 @@ export function BannerImageCropper({ file, format = "horizontal", onCancel, onCo
       const blob: Blob | null = await new Promise((res) =>
         canvas.toBlob((b) => res(b), "image/webp", 0.8),
       );
-      if (blob && blob.size > 0) {
+      if (blob && blob.size > 0 && blob.type === "image/webp") {
         onConfirm(blob, "image/webp", "webp");
         return;
       }
       const jpg: Blob | null = await new Promise((res) =>
         canvas.toBlob((b) => res(b), "image/jpeg", 0.88),
       );
-      if (!jpg) throw new Error("Falha ao gerar imagem");
+      if (!jpg || !jpg.size || jpg.type !== "image/jpeg") throw new Error("Falha ao gerar imagem");
       onConfirm(jpg, "image/jpeg", "jpg");
     } finally {
       setSaving(false);

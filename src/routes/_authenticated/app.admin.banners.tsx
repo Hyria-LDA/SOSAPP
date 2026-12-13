@@ -1,3 +1,5 @@
+import { compressImage } from "@/lib/image-compress";
+import { secureImageUpload } from "@/lib/secure-image-upload";
 import { AdvertisingCentral } from "@/components/store-portal/advertising-central";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -438,13 +440,7 @@ function BannerForm({
     setUploading(true);
     try {
       const path = `${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("banners")
-        .upload(path, blob, {
-          contentType: mime,
-          cacheControl: "31536000",
-          upsert: false,
-        });
+      const { error: upErr } = await secureImageUpload("banners", path, blob);
       if (upErr) throw upErr;
       // Persist only the storage path. Short-lived signed URLs are generated at read time.
       setImagemUrl(path);
@@ -475,12 +471,13 @@ function BannerForm({
     };
   }, [imagemUrl]);
 
-  function pickFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione uma imagem");
-      return;
+  async function pickFile(file: File) {
+    try {
+      const { blob, ext, mime } = await compressImage(file, { maxDim: 2560, quality: 0.95 });
+      setCropFile(new File([blob], `banner.${ext}`, { type: mime }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Selecione uma imagem válida.");
     }
-    setCropFile(file);
   }
 
   async function save() {

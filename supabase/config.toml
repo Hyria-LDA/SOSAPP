@@ -13,3 +13,7 @@ verify_jwt = false
 # JWT validado por getUser e papel admin conferido antes de gerenciar acessos por link.
 [functions.store-link-admin]
 verify_jwt = false
+
+# JWT validado por getUser; upload autorizado por RPC com JWT do solicitante.
+[functions.upload-image]
+verify_jwt = false

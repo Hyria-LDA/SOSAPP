@@ -1,6 +1,7 @@
+import { compressImage } from "@/lib/image-compress";
+import { secureImageUpload } from "@/lib/secure-image-upload";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import {
   storeRpc,
   storeAdminAction,
@@ -51,11 +52,10 @@ export function ProfileForm({
     if (!file) return;
     setBusy(true);
     try {
-      const ext = imageExtension(file);
+      imageExtension(file);
+      const { blob, ext } = await compressImage(file, { maxDim: 2048, quality: 0.9 });
       const path = `${store.id}/logo/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase.storage
-        .from("store-media")
-        .upload(path, file, { upsert: false, contentType: file.type });
+      const { error } = await secureImageUpload("store-media", path, blob);
       if (error) throw error;
       await storeRpc("store_save_profile", {
         _store: store.id,
@@ -391,7 +391,8 @@ export function UploadForm({
     if (!file) return;
     setBusy(true);
     try {
-      const ext = imageExtension(file);
+      imageExtension(file);
+      const { blob, ext } = await compressImage(file, { maxDim: 2048, quality: 0.9 });
       const slot = await storeRpc<StoreBanner>("store_reserve_banner", {
         _contract: contract.id,
         _week: week.number,
@@ -399,12 +400,7 @@ export function UploadForm({
         _extension: ext,
       });
       setReserved(slot.id);
-      const { error } = await supabase.storage
-        .from("store-media")
-        .upload(slot.image_path, file, {
-          upsert: false,
-          contentType: file.type,
-        });
+      const { error } = await secureImageUpload("store-media", slot.image_path, blob);
       if (error) throw error;
       await storeRpc("store_submit_banner", {
         _banner: slot.id,

@@ -1,6 +1,7 @@
+import { compressImage } from "@/lib/image-compress";
+import { secureImageUpload } from "@/lib/secure-image-upload";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import {
   storeRpc,
   imageExtension,
@@ -47,7 +48,8 @@ export function SimpleUpload({
     if (!file || !link || busy) return;
     setBusy(true);
     try {
-      const extension = imageExtension(file);
+      imageExtension(file);
+      const { blob, ext: extension } = await compressImage(file, { maxDim: 2048, quality: 0.9 });
       const slot = await storeRpc<StoreBanner>("store_reserve_banner", {
         _contract: contract.id,
         _week: week.number,
@@ -55,9 +57,7 @@ export function SimpleUpload({
         _extension: extension,
       });
       setReserved(slot.id);
-      const { error } = await supabase.storage
-        .from("store-media")
-        .upload(slot.image_path, file, { upsert: false, contentType: file.type });
+      const { error } = await secureImageUpload("store-media", slot.image_path, blob);
       if (error) throw error;
       await storeRpc("store_submit_simple_banner", { _banner: slot.id, _message: message });
       await done();

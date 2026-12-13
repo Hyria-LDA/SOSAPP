@@ -1,3 +1,4 @@
+import { secureImageUpload } from "@/lib/secure-image-upload";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -157,11 +158,7 @@ function Perfil() {
 
       const { blob, ext, mime } = await compressImage(file, { maxDim: 700, quality: 0.84 });
       const path = `${u.user.id}/logo-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("logos").upload(path, blob, {
-        contentType: mime,
-        cacheControl: "31536000",
-        upsert: false,
-      });
+      const { error: uploadError } = await secureImageUpload("logos", path, blob);
       if (uploadError) throw uploadError;
 
       const { data: publicData } = supabase.storage.from("logos").getPublicUrl(path);

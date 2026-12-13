@@ -104,6 +104,7 @@ function setup({ photoCount = 0, failAt, quantity = "1" } = {}) {
     fabSelected: { nome: "Fabricante" }, padraoSelected: { nome: "Padrão" },
     f: { comprimento_cm: "100", largura_cm: "50", quantidade: quantity, preco: "25,00", observacoes: "" },
     photos, submittingRef: state, supabase,
+    secureImageUpload: (bucket, path, blob) => supabase.storage.from(bucket).upload(path, blob),
     checkPlanLimit: async () => ({ allowed: true }),
     setSaving: (value) => calls.saving.push(value),
     compressImage: async (file, options) => {
